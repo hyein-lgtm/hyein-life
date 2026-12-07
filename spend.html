@@ -93,6 +93,8 @@ html[data-theme=dark] .topbar{background:linear-gradient(120deg,var(--navy) 0%,#
 .hero{border-radius:var(--r);padding:18px 18px 16px;color:#fff;position:relative;overflow:hidden;
   background:linear-gradient(140deg,var(--navy) 0%,#173a77 55%,#2563eb 100%);box-shadow:var(--sh)}
 html[data-theme=dark] .hero{background:linear-gradient(140deg,#0a1530 0%,#12285a 55%,#1d4ed8 100%)}
+.hero.practice{background:linear-gradient(140deg,#123a33 0%,#17604f 55%,#0ea472 100%)}
+html[data-theme=dark] .hero.practice{background:linear-gradient(140deg,#0b2420 0%,#0f4438 55%,#0b7a57 100%)}
 .hero.over{background:linear-gradient(140deg,#3b0a1c 0%,#7a1636 60%,#c2185b 100%)}
 .hero .k{font-size:12px;font-weight:700;opacity:.78;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .hero .k b{background:rgba(255,255,255,.16);border-radius:999px;padding:2px 9px;font-size:11px}
@@ -336,6 +338,7 @@ textarea.inp{min-height:110px;font-size:12px;line-height:1.6;resize:vertical}
           </div>
           <p class="note">생활비 기간은 매월 <b id="sdLabel">10</b>일부터 다음 달 <b id="edLabel">9</b>일까지예요. 주는 월요일에 시작해요.
             <button class="lmore" onclick="editStartDay()">시작일 바꾸기</button></p>
+          <p class="note" id="prNote"></p>
         </div>
         <div class="card sec">
           <div class="chead"><h3>💾 백업 · 분석</h3></div>
@@ -379,8 +382,10 @@ const PAYS=[{id:"cash",name:"현금",e:"💵"},{id:"check",name:"체크카드",e
 const KINDS={need:"필수",want:"선택"};
 const WD=["월","화","수","목","금","토","일"];
 const DEF_BUDGET={day:30000,week:210000,month:900000};
+/* 연습 기간: practiceStart ~ officialStart 전날. 이 기간 기록은 정식 생활비 예산에 넣지 않아요 */
+const DEF_PRACTICE="2026-12-07",DEF_OFFICIAL="2026-12-10";
 
-function blankState(){return {v:1,items:[],budget:Object.assign({},DEF_BUDGET),startDay:10,mode:"period",off:0,tab:"cal",trend:"day",lastPay:"check",kindOf:{}};}
+function blankState(){return {v:1,items:[],budget:Object.assign({},DEF_BUDGET),startDay:10,mode:"period",off:0,tab:"cal",trend:"day",lastPay:"check",kindOf:{},practiceStart:DEF_PRACTICE,officialStart:DEF_OFFICIAL};}
 function norm(d){
   const s=blankState();
   if(!d||typeof d!=="object") return s;
@@ -392,6 +397,10 @@ function norm(d){
   s.trend=["day","week","month"].includes(d.trend)?d.trend:"day";
   s.lastPay=PAYS.some(p=>p.id===d.lastPay)?d.lastPay:"check";
   s.kindOf=(d.kindOf&&typeof d.kindOf==="object")?d.kindOf:{};
+  const okd=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||""));
+  if(okd(d.officialStart))s.officialStart=d.officialStart;
+  if(okd(d.practiceStart))s.practiceStart=d.practiceStart;
+  if(s.practiceStart>s.officialStart)s.practiceStart=s.officialStart;
   s.items=(Array.isArray(d.items)?d.items:[]).map(cleanItem).filter(Boolean);
   return s;
 }
@@ -441,20 +450,41 @@ function rangeFor(mode,off,ref){
   m+=off;
   return {start:ds(new Date(y,m,1)),end:ds(new Date(y,m+1,0)),mode:mode,off:off};
 }
-function R(){return rangeFor(S.mode,S.off);}
+/* 정식 시작일 앞은 잘라내고, 시작일 전 범위는 연습 기간으로 바꿔요 */
+function fit(r){
+  const o=S.officialStart,p=S.practiceStart;
+  if(r.end<o){r.practice=true;if(r.start<p)r.start=p;if(r.start>r.end)r.empty=true;}
+  else if(r.start<o){r.start=o;r.clipped=true;}
+  return r;
+}
+function practiceRange(){return {start:S.practiceStart,end:addD(S.officialStart,-1),mode:S.mode,off:0,practice:true,empty:S.practiceStart>=S.officialStart};}
+function rangeAt(off){
+  const t=today();
+  if(t<S.officialStart){
+    if(off===0) return practiceRange();
+    return fit(rangeFor(S.mode,(S.mode==="month"&&off>0)?off-1:off));
+  }
+  return fit(rangeFor(S.mode,off));
+}
+function R(){return rangeAt(S.off);}
+function isPr(x){return x.at.slice(0,10)<S.officialStart;}
+let POOL="off";
+function pool(){return S.items.filter(x=>POOL==="pr"?isPr(x):!isPr(x));}
 function rangeName(r){
+  if(r.practice) return "🧪 연습 기간";
   if(r.mode==="month"){const d=pd(r.start);return d.getFullYear()+"년 "+(d.getMonth()+1)+"월";}
   const e=pd(r.end);return (pd(r.start).getMonth()+1)+"월 생활비";
 }
 function rangeSpan(r){return md(r.start)+" – "+md(r.end)+" · "+(diffD(r.start,r.end)+1)+"일";}
 
 /* ====== 집계 ====== */
-function dayMap(){const m={};S.items.forEach(x=>{const d=x.at.slice(0,10);m[d]=(m[d]||0)+x.amt;});return m;}
+function dayMap(){const m={};pool().forEach(x=>{const d=x.at.slice(0,10);m[d]=(m[d]||0)+x.amt;});return m;}
 function inR(x,a,b){const d=x.at.slice(0,10);return d>=a&&d<=b;}
-function itemsIn(a,b){return S.items.filter(x=>inR(x,a,b));}
+function itemsIn(a,b){return pool().filter(x=>inR(x,a,b));}
 function sum(a){return a.reduce((t,x)=>t+x.amt,0);}
 function sumIn(a,b){return sum(itemsIn(a,b));}
-function firstDay(){let f=null;S.items.forEach(x=>{const d=x.at.slice(0,10);if(!f||d<f)f=d;});return f;}
+/* 무지출·연속 기록은 쓰기 시작한 뒤부터 센다: 연습은 연습 시작일, 정식은 정식 시작일부터 */
+function firstDay(){if(!S.items.length)return null;return POOL==="pr"?S.practiceStart:S.officialStart;}
 function stats(r){
   const t=today(),cur=(t>=r.start&&t<=r.end),past=t>r.end;
   const list=itemsIn(r.start,r.end),total=sum(list);
@@ -492,12 +522,17 @@ function renderRange(){
   document.getElementById("edLabel").textContent=S.startDay===1?"말":(S.startDay-1);
 }
 function setMode(m){S.mode=m==="month"?"month":"period";S.off=0;save();renderAll();}
-function shift(n){S.off+=n;save();renderAll();}
+function shift(n){
+  const r=rangeAt(S.off+n);
+  if(r.empty||r.end<S.practiceStart){toast("🧪 연습 기간("+md(S.practiceStart)+") 전에는 기록이 없어요");return;}
+  S.off+=n;save();renderAll();}
 function goNow(){S.off=0;save();renderAll();}
 
 /* ====== 화면: 대시보드 ====== */
 function renderHero(){
-  const r=R(),st=stats(r),B=S.budget.month,t=today();
+  const r=R();
+  if(r.practice) return renderPractice(r);
+  const st=stats(r),B=S.budget.month,t=today();
   const used=Math.min(100,st.total/B*100);
   const pace=st.cur?Math.min(100,st.elapsed/st.len*100):100;
   const over=st.left<0;
@@ -553,8 +588,47 @@ function renderHero(){
   else if(st.total>=S.budget.month*.8) al.push(["warn","⏳",(S.mode==="month"?"이번 달":"이번 기간")+" 예산의 <b>"+Math.round(st.total/S.budget.month*100)+"%</b>를 썼어요."]);
   if(!al.length&&st.cur&&st.total>0) al.push(["ok","✓","오늘 · 이번 주 · "+(S.mode==="month"?"이번 달":"이번 기간")+" 모두 예산 안이에요. 잘하고 있어요!"]);
   document.getElementById("alerts").innerHTML=al.map(a=>'<div class="alert '+a[0]+'" role="status"><span>'+a[1]+'</span><div>'+a[2]+'</div></div>').join("");
-  document.getElementById("todayLeft").textContent="오늘 "+(td>S.budget.day?won(td-S.budget.day)+"원 초과":won(S.budget.day-td)+"원 남음");
+  document.getElementById("todayLeft").textContent=todayLeftText();
 }
+
+/* ====== 연습 기간 대시보드 ====== */
+function renderPractice(r){
+  const st=stats(r),t=today(),o=S.officialStart,dl=diffD(t,o),D=S.budget.day;
+  const dm=dayMap(),td=st.cur?(dm[t]||0):0;
+  const lastSeen=st.cur?t:(st.past?r.end:null);
+  let rec=0,kept=0;
+  if(lastSeen){for(let d=r.start;d<=lastSeen;d=addD(d,1)){if(dm[d])rec++;if((dm[d]||0)<=D)kept++;}}
+  const tags=["✍️ 기록한 날 "+rec+"/"+st.len+"일","✓ 하루 목표 지킨 날 "+kept+"일"];
+  if(st.cur) tags.unshift(td===0?"🌱 오늘 아직 무지출":(td<=D?"✓ 오늘 목표 지키는 중":"⚠ 오늘 목표 초과"));
+  document.getElementById("hero").innerHTML=
+    '<div class="hero practice">'+
+      '<div class="k">🧪 연습으로 쓴 돈<b>정식 시작 '+md(o)+(dl>0?' · D-'+dl:'')+'</b></div>'+
+      '<div class="big num">'+won(st.total)+'<small>원</small></div>'+
+      '<p class="say">기록 습관을 연습하는 기간이에요. 여기 기록은 <b>'+md(o)+'부터 시작하는 정식 생활비 예산('+kw(S.budget.month)+'원)에 들어가지 않아요.</b></p>'+
+      (st.cur?'<div class="hbar" title="오늘 하루 목표 사용률"><i style="width:'+Math.min(100,td/D*100)+'%"></i></div>'+
+        '<div class="hleg"><span>오늘 '+won(td)+'원 / 하루 목표 '+won(D)+'원</span><span>'+(td>D?won(td-D)+'원 넘음':won(D-td)+'원 남음')+'</span></div>':'')+
+      '<div class="streak">'+tags.map(x=>'<span>'+x+'</span>').join("")+'</div>'+
+    '</div>';
+  const lv=(v,b)=>v>b?"bad":(v>=b*.8?"warn":"ok");
+  const card=(label,val,sub,cls,bar)=>'<div class="stat '+(cls||"")+'">'+label+'<b class="num">'+val+'</b>'+(sub?'<small>'+sub+'</small>':'')+(bar!=null?'<div class="mini"><i style="width:'+Math.min(100,bar)+'%"></i></div>':'')+'</div>';
+  const ws=weekStart(t),wsum=sumIn(ws,addD(ws,6));
+  document.getElementById("stats").innerHTML=[
+    st.cur?card("오늘 쓴 돈",won(td)+"원",td>D?won(td-D)+"원 넘음":won(D-td)+"원 남음",lv(td,D),td/D*100):card("오늘 쓴 돈","—","연습 기간이 끝났어요"),
+    st.cur?card("이번 주 누적",won(wsum)+"원","연습 기록만"):card("이번 주 누적","—",""),
+    card("연습 기간 누적",won(st.total)+"원",st.len+"일 동안"),
+    card("남은 생활비",won(S.budget.month)+"원",md(o)+"부터 시작"),
+    card("하루 평균",won(st.avg)+"원",st.elapsed?st.elapsed+"일 기준":"",st.avg>D?"warn":"ok"),
+    card("남은 기간 하루 가능","—","정식 기간부터 계산"),
+    card("무지출 일수",st.zero+"일",st.zero?"잘했어요 🌱":"","ok"),
+    card("신용카드 신규 사용",won(st.credit)+"원",st.total?Math.round(st.credit/st.total*100)+"%":"")
+  ].join("");
+  const al=[["ok","🧪","연습 기간이에요. "+md(r.start)+"–"+md(r.end)+" 기록은 따로 모아두고, <b>정식 예산·통계에는 넣지 않아요.</b>"]];
+  if(st.cur&&td>D) al.unshift(["warn","⏳","연습이지만 오늘 하루 목표를 <b>"+won(td-D)+"원</b> 넘었어요. 정식 시작 전에 감 잡기 좋은 기회예요."]);
+  document.getElementById("alerts").innerHTML=al.map(a=>'<div class="alert '+a[0]+'" role="status"><span>'+a[1]+'</span><div>'+a[2]+'</div></div>').join("");
+  document.getElementById("todayLeft").textContent=todayLeftText();
+}
+function todayLeftText(){const t=today(),v=sum(S.items.filter(x=>x.at.slice(0,10)===t));
+  return (t<S.officialStart?"🧪 연습 · ":"")+"오늘 "+(v>S.budget.day?won(v-S.budget.day)+"원 초과":won(S.budget.day-v)+"원 남음");}
 
 /* ====== 기록 폼 (새 기록 · 고치기 같은 모양) ====== */
 const F={add:null,edit:null};
@@ -605,7 +679,8 @@ function submit(k){
   S.items.push(it);save();
   F.add=newDraft();F.add.pay=S.lastPay;
   drawForm("add");renderAll();
-  const td=dayMap()[it.at.slice(0,10)]||0,isToday=it.at.slice(0,10)===today();
+  const dday=it.at.slice(0,10),td=sum(S.items.filter(x=>x.at.slice(0,10)===dday)),isToday=dday===today();
+  if(isPr(it)){toast("🧪 연습 기록 ✓ 정식 예산에는 들어가지 않아요"+(isToday?" · 오늘 "+won(td)+"원":""));const a0=document.getElementById("addAmt");if(a0&&window.innerWidth>900)a0.focus();return;}
   toast(isToday?(td>S.budget.day?"기록했어요 · 오늘 예산 "+won(td-S.budget.day)+"원 초과":"기록했어요 ✓ 오늘 "+won(S.budget.day-td)+"원 남았어요"):"기록했어요 ✓ "+md(it.at.slice(0,10))+" 에 넣었어요");
   const a=document.getElementById("addAmt");if(a&&window.innerWidth>900)a.focus();
 }
@@ -713,6 +788,10 @@ function chg(a,b){
 }
 function cmpView(){
   const t=today(),r=R();
+  if(r.practice) return emptyBox("연습 기간엔 비교하지 않아요",md(S.officialStart)+" 정식 시작 후 지난주·지난 기간과 비교해 드릴게요.");
+  const pv=rangeAt(S.off-1);
+  if(pv.practice||pv.empty) return emptyBox("첫 생활비 기간이에요","비교할 지난 기간이 아직 없어요. 다음 기간부터 지난 기간 대비 변화가 보여요."+
+    (weekStart(t)>=S.officialStart?"":"<br>이번 주 비교도 정식 기록이 일주일 쌓인 뒤부터 보여요."));
   /* 주: 이번 주 오늘까지 vs 지난주 같은 요일까지 */
   const ws=weekStart(t),n=wdIdx(t),thisW=sumIn(ws,t),lastW=sumIn(addD(ws,-7),addD(ws,-7+n)),lastWfull=sumIn(addD(ws,-7),addD(ws,-1));
   /* 달(기간): 같은 날 수만큼 비교 */
@@ -761,6 +840,17 @@ function renderList(){
 function setF(c){fCat=c;renderList();}
 
 /* ====== 예산 ====== */
+function renderPrNote(){
+  const o=S.officialStart,p=S.practiceStart,n=sum(S.items.filter(isPr)),c=S.items.filter(isPr).length;
+  document.getElementById("prNote").innerHTML=p<o?'🧪 <b>연습 기간 '+md(p)+'–'+md(addD(o,-1))+'</b> · 정식 생활비 관리는 <b>'+md(o)+'</b>부터예요. 연습 기록 '+c+'건('+won(n)+'원)은 정식 예산·통계에서 빠져요. '+
+    '<button class="lmore" onclick="editOfficial()">정식 시작일 바꾸기</button>':'';
+}
+function editOfficial(){
+  const v=prompt("정식 생활비 관리를 시작하는 날 (예: 2026-12-10)",S.officialStart);if(v==null)return;
+  const t=String(v).trim().replace(/[./]/g,"-"),m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if(!m){toast("2026-12-10 처럼 적어주세요");return;}
+  const nv=m[1]+"-"+p2(m[2])+"-"+p2(m[3]);S.officialStart=nv;if(S.practiceStart>nv)S.practiceStart=nv;S.off=0;save();renderAll();toast("정식 시작일을 "+md(nv)+"로 바꿨어요");
+}
 function renderBudget(){[["bDay","day"],["bWeek","week"],["bMonth","month"]].forEach(a=>{const el=document.getElementById(a[0]);if(document.activeElement!==el)el.value=won(S.budget[a[1]]);});}
 function setBudget(el,k){const v=Math.round(+el.value.replace(/[^\d]/g,""));if(v>0){S.budget[k]=v;save();renderAll();toast("예산을 바꿨어요 ✓");}else{el.value=won(S.budget[k]);}}
 function editStartDay(){
@@ -778,8 +868,8 @@ function download(name,text,type){
 function exportJSON(){download("소비노트_백업_"+stamp()+".json",JSON.stringify({app:"hyein-spend",v:1,exported:new Date().toISOString(),budget:S.budget,startDay:S.startDay,kindOf:S.kindOf,items:S.items},null,1),"application/json");toast("JSON 백업을 받았어요");}
 function csvCell(v){v=String(v==null?"":v);return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
 function csvText(items){
-  const head=["날짜","시간","요일","금액","카테고리","결제수단","구분","메모"];
-  const rows=items.slice().sort((a,b)=>a.at<b.at?-1:1).map(x=>[x.at.slice(0,10),x.at.slice(11,16),WD[wdIdx(x.at.slice(0,10))],x.amt,cat(x.cat).name,pay(x.pay).name,KINDS[x.kind],x.memo]);
+  const head=["날짜","시간","요일","금액","카테고리","결제수단","구분","메모","기간"];
+  const rows=items.slice().sort((a,b)=>a.at<b.at?-1:1).map(x=>[x.at.slice(0,10),x.at.slice(11,16),WD[wdIdx(x.at.slice(0,10))],x.amt,cat(x.cat).name,pay(x.pay).name,KINDS[x.kind],x.memo,isPr(x)?"연습":"정식"]);
   return "﻿"+[head].concat(rows).map(r=>r.map(csvCell).join(",")).join("\r\n");
 }
 function exportCSV(rangeOnly){
@@ -790,7 +880,7 @@ function exportCSV(rangeOnly){
 function gptPack(){
   const r=R(),st=stats(r);
   exportCSV(true);
-  const q="첨부한 CSV는 "+md(r.start)+"~"+md(r.end)+" 동안의 내 소비 기록이야. 열은 날짜·시간·요일·금액·카테고리·결제수단·구분(필수/선택)·메모야.\n"+
+  const q=(r.practice?"(연습 기간 기록이야. 정식 예산과는 따로 봐줘.)\n":"")+"첨부한 CSV는 "+md(r.start)+"~"+md(r.end)+" 동안의 내 소비 기록이야. 열은 날짜·시간·요일·금액·카테고리·결제수단·구분(필수/선택)·메모야.\n"+
     "예산: 하루 "+won(S.budget.day)+"원, 한 주 "+won(S.budget.week)+"원, 한 달 "+won(S.budget.month)+"원 (생활비 기간은 매월 "+S.startDay+"일 시작).\n"+
     "1) 카테고리·요일·시간대별로 돈이 새는 패턴을 찾아줘.\n2) 선택 소비 중 줄이기 쉬운 것 3가지와 아낄 수 있는 금액을 계산해줘.\n"+
     "3) 신용카드 사용이 다음 달 부담이 되는지 봐줘.\n4) 다음 기간에 지킬 수 있는 현실적인 규칙 3개를 제안해줘.\n결론부터 짧게, 숫자로 근거를 보여줘.";
@@ -881,7 +971,7 @@ function toggleTheme(){
 })();
 document.getElementById("aTabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setTab(b.dataset.a);});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeEdit();});
-function renderAll(){renderRange();renderHero();renderAnalysis();renderList();renderBudget();}
+function renderAll(){const r0=R();POOL=r0.practice?"pr":"off";renderPrNote();renderRange();renderHero();renderAnalysis();renderList();renderBudget();}
 F.add=newDraft();
 drawForm("add");
 document.getElementById("themeBtn").textContent=document.documentElement.getAttribute("data-theme")==="dark"?"☀️":"🌙";
