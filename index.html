@@ -2655,6 +2655,71 @@ button.mcmu:hover{border-color:var(--blue);color:var(--blue)}
   .wright{grid-column:2/3;padding-top:2px}
   .wrow .tpacts{grid-row:1;grid-column:3}
 }
+
+/* ---- 🎯 머니 플랜 (재테크 탭 안 세 번째 화면) ---- */
+.fpintro{font-size:13px;line-height:1.7;color:var(--ink-2);background:var(--blue-xl);border:1px dashed var(--line-hover);
+  border-radius:var(--r);padding:12px 14px;margin:12px 0}
+.fphero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px;margin:12px 0}
+.fpgrad{border-radius:var(--r);padding:18px;color:#fff;
+  background:linear-gradient(140deg,var(--navy) 0%,#173a77 50%,#2563eb 100%);box-shadow:var(--sh)}
+.fpgrad .fpk{font-size:12px;font-weight:700;opacity:.75}
+.fpgrad .fpbig{display:block;font-size:clamp(28px,4.6vw,40px);font-weight:800;letter-spacing:-.04em;line-height:1.15;margin:4px 0}
+.fpgrad p{margin:0;font-size:12.5px;opacity:.85}
+.fpchips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}
+.fpchips>div{background:rgba(255,255,255,.13);border-radius:12px;padding:9px 11px}
+.fpchips span{display:block;font-size:11.5px;opacity:.75}
+.fpchips b{display:block;font-size:16px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.fpchips b.over{color:#ffb4c6}
+.fpchartbox{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;box-shadow:var(--sh)}
+.fpchartbox>b{font-size:14px;letter-spacing:-.02em}
+.fpchart{display:block;width:100%;height:auto;margin-top:6px}
+.fplg{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-weight:600}
+.fplg i{display:inline-block;width:14px;height:5px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.fpcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.fpcols.in{gap:16px;padding-top:10px}
+.fpcols>.wsec{margin-bottom:12px}
+.fpitem{position:relative;background:var(--surface-3);border-radius:13px;padding:11px 12px;margin:10px 0}
+.fpx{position:absolute;top:4px;right:6px;border:0;background:transparent;color:var(--muted);font-size:17px;
+  width:28px;height:28px;border-radius:8px;line-height:1;cursor:pointer}
+.fpx:hover{color:var(--danger);background:var(--danger-xl)}
+.fpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;padding-right:22px;align-items:end}
+.fpgrid.two{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));padding:10px 0 4px}
+.wsec>.fpgrid{padding-right:0;padding-top:10px}
+.fpf{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fpf>span{font-size:11.5px;font-weight:700;color:var(--muted)}
+.fpf input{width:100%;min-width:0;font-size:14px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;
+  background:var(--surface-2);color:var(--ink);font-family:inherit;outline:none;transition:.15s;min-height:38px}
+.fpf input:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-l)}
+.fpf input.fpm{text-align:right;font-variant-numeric:tabular-nums}
+.fpf input[type=range]{padding:0;border:0;box-shadow:none;background:none;accent-color:var(--blue);min-height:28px}
+.fpck{align-items:flex-start}
+.fpck input{width:22px;min-height:22px;height:22px;accent-color:var(--ok);margin:8px 0}
+.fpbar{height:10px;border-radius:999px;background:var(--line);overflow:hidden;margin:10px 0 4px}
+.fpbar>i{display:block;height:100%;border-radius:999px;transition:width .4s}
+.fpsub{font-size:12px;color:var(--muted);line-height:1.6;margin:6px 0}
+.fpsub b{color:var(--ink);font-variant-numeric:tabular-nums}
+.fprow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px dashed var(--line);font-size:13px}
+.fprow:last-child{border-bottom:0}
+.fprow>span{display:flex;align-items:center;gap:7px;min-width:0}
+.fprow>b{font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}
+.fprow>b.ok{color:var(--ok)}.fprow>b.over{color:var(--danger)}.fprow>b.lav{color:#7c3aed}.fprow>b.sky{color:#0891b2}
+.fpn{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
+  color:#fff;font-size:11px;font-weight:800;flex:none}
+.fpord{margin-top:12px}
+.fpord>b{font-size:13px}
+.fpnote{font-size:12.5px;background:var(--st-done-bg);color:var(--st-done-fg);border-radius:11px;padding:9px 12px;margin:10px 0 4px;line-height:1.6}
+.fpnote.warn{background:var(--st-hold-bg);color:var(--st-hold-fg)}
+.fpseg{margin-top:0}
+.fpimp>summary{cursor:pointer;list-style:none}
+.fpimp>summary::-webkit-details-marker{display:none}
+.fpimp>summary::before{content:"▸";font-size:10px;color:var(--muted);width:10px}
+.fpimp[open]>summary::before{content:"▾"}
+.fpimp textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--surface-2)}
+.fpimpbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 6px}
+html[data-theme=dark] .fprow>b.lav{color:#b9a4ff}
+html[data-theme=dark] .fprow>b.sky{color:#5cc8e6}
+html[data-theme=dark] .fpgrad{background:linear-gradient(140deg,#0a1530 0%,#12285a 50%,#1d4ed8 100%)}
+@media(max-width:760px){.fphero,.fpcols{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -4130,6 +4195,7 @@ function mnNorm(s){
       d:/^\d{4}-\d{2}-\d{2}$/.test(String(c.d||""))?c.d:todayStr()};
   });
   s.ym=/^\d{4}-\d{2}$/.test(String(s.ym||""))?s.ym:ymNow();
+  fpNorm(s);
   s.items=[];
   return s;
 }
@@ -4261,9 +4327,9 @@ function mnSec(k,ym,head,body,cls){
 }
 
 /* ---- 일별 · 월별 화면 전환 ---- */
-function mnVw(){return (ui().mnview==="month")?"month":"day";}
+function mnVw(){const v=ui().mnview;return (v==="month"||v==="plan")?v:"day";}
 function mnSetVw(v){
-  ui().mnview=(v==="month")?"month":"day";
+  ui().mnview=(v==="month"||v==="plan")?v:"day";
   save();render();
   try{window.scrollTo({top:0,behavior:"smooth"});}catch(e){}
 }
@@ -4272,11 +4338,273 @@ function mnViewTabs(){
   return '<div class="mnvt">'+
     '<button type="button" class="'+(v==="day"?"on":"")+'" onclick="mnSetVw(\'day\')">📅 일별</button>'+
     '<button type="button" class="'+(v==="month"?"on":"")+'" onclick="mnSetVw(\'month\')">🗓 월별</button>'+
+    '<button type="button" class="'+(v==="plan"?"on":"")+'" onclick="mnSetVw(\'plan\')">🎯 머니 플랜</button>'+
   '</div>';
 }
 
+/* ===================== 🎯 머니 플랜 (목표 · 빚 졸업 · 벌기 · 연금 · 청약) ===================== */
+/* 「나의 머니 플랜」 앱을 재테크 탭 안으로 옮겨온 화면. 데이터는 DATA.money.fp 에 같이 저장돼요. */
+function fpNum(v){return Math.max(0,+v||0);}
+function fpYm(s){const m=/^(\d{4})-(\d{1,2})$/.exec(String(s||""));return m?(+m[1])*12+(+m[2]-1):null;}
+function fpYmStr(n){return Math.floor(n/12)+"-"+String(n%12+1).padStart(2,"0");}
+function fpYmKo(n){return Math.floor(n/12)+"년 "+(n%12+1)+"월";}
+function fpYm0(){const d=new Date();return d.getFullYear()*12+d.getMonth();}
+function fpKw(n){n=Math.round(+n||0);const sg=n<0?"-":"";n=Math.abs(n);
+  if(n>=1e8){const e=Math.floor(n/1e8),m=Math.round((n%1e8)/1e4);return sg+e+"억"+(m?" "+m.toLocaleString("ko-KR")+"만":"")+"원";}
+  if(n>=1e4)return sg+Math.round(n/1e4).toLocaleString("ko-KR")+"만원";
+  return sg+n.toLocaleString("ko-KR")+"원";}
+function fpShort(n){return n>=1e8?(n/1e8).toFixed(1)+"억":Math.round(n/1e4).toLocaleString("ko-KR")+"만";}
+const FPCOL=["#2563eb","#0ea472","#d81b60","#7c3aed","#f59e0b","#0891b2"];
+
+function fpNorm(s){
+  const f=(s.fp&&typeof s.fp==="object")?s.fp:{};
+  const b=f.base||{};
+  f.base={salary:fpNum(b.salary),living:fpNum(b.living),cash:fpNum(b.cash),
+    pct:Math.min(100,Math.max(0,b.pct==null?70:+b.pct||0)),strategy:b.strategy==="snowball"?"snowball":"avalanche"};
+  f.debts=(Array.isArray(f.debts)?f.debts:[]).filter(Boolean).map(function(d){
+    return {id:d.id||uid(),name:String(d.name||""),balance:fpNum(d.balance),rate:fpNum(d.rate),min:fpNum(d.min)};});
+  f.earns=(Array.isArray(f.earns)?f.earns:[]).filter(Boolean).map(function(e){
+    return {id:e.id||uid(),name:String(e.name||""),amount:fpNum(e.amount),
+      start:fpYm(e.start)!==null?fpYmStr(fpYm(e.start)):fpYmStr(fpYm0()+1),on:e.on!==false};});
+  f.goals=(Array.isArray(f.goals)?f.goals:[]).filter(Boolean).map(function(g){
+    return {id:g.id||uid(),name:String(g.name||""),target:fpNum(g.target),current:fpNum(g.current),
+      due:fpYm(g.due)!==null?fpYmStr(fpYm(g.due)):fpYmStr(fpYm0()+12)};});
+  const p=f.pension||{};
+  f.pension={balance:fpNum(p.balance),monthly:fpNum(p.monthly),rate:p.rate==null?4:fpNum(p.rate),
+    age:p.age==null?30:fpNum(p.age),retire:p.retire==null?55:fpNum(p.retire)};
+  const u=f.sub||{};
+  f.sub={balance:fpNum(u.balance),monthly:fpNum(u.monthly),count:fpNum(u.count),goal:u.goal==null?24:fpNum(u.goal)};
+  s.fp=f;
+  return f;
+}
+function fpS(){const s=mS();return s?fpNorm(s):null;}
+
+/* ---- 계산 ---- */
+function fpSum(a,k){return a.reduce(function(t,x){return t+(+x[k]||0);},0);}
+function fpEarnAt(f,m,on){return f.earns.reduce(function(t,e){return t+(on&&e.on&&fpYm(e.start)<=m?e.amount:0);},0);}
+function fpBaseFree(f){const b=f.base;return b.salary-b.living-fpSum(f.debts,"min")-f.pension.monthly-f.sub.monthly;}
+function fpSim(f,withEarn){
+  const Y0=fpYm0(),b=f.base;
+  const ds=f.debts.map(function(d){return {id:d.id,name:d.name,bal:d.balance,rate:d.rate,min:d.min,done:null};});
+  const mins=fpSum(ds,"min"),baseFree=fpBaseFree(f);
+  const series=[ds.reduce(function(t,d){return t+d.bal;},0)];let interest=0,m=0;
+  while(series[series.length-1]>0.5&&m<480){
+    const ym=Y0+m+1;
+    let budget=mins+Math.max(0,baseFree+fpEarnAt(f,ym,withEarn))*b.pct/100;
+    ds.forEach(function(d){if(d.bal>0){const i=d.bal*d.rate/1200;d.bal+=i;interest+=i;}});
+    ds.forEach(function(d){if(d.bal>0){const p=Math.min(d.bal,d.min,budget);d.bal-=p;budget-=p;}});
+    const order=ds.filter(function(d){return d.bal>0;}).sort(function(a,c){return b.strategy==="snowball"?a.bal-c.bal:c.rate-a.rate;});
+    for(let i=0;i<order.length;i++){if(budget<=0)break;const d=order[i],p=Math.min(d.bal,budget);d.bal-=p;budget-=p;}
+    m++;ds.forEach(function(d){if(d.bal<=0.5&&d.done===null){d.bal=0;d.done=Y0+m;}});
+    series.push(ds.reduce(function(t,d){return t+d.bal;},0));
+  }
+  return {series:series,months:series[series.length-1]>0.5?null:m,interest:interest,ds:ds,baseFree:baseFree};
+}
+
+/* ---- 차트 (빚이 줄어드는 길) ---- */
+function fpChart(f){
+  const a=fpSim(f,false).series,b=fpSim(f,true).series;
+  const n=Math.max(a.length,b.length,2),max=Math.max.apply(null,a.concat(b).concat([1]));
+  const W=640,H=230,L=56,R=12,T=14,B=28,Y0=fpYm0();
+  const x=function(i){return L+(W-L-R)*i/(n-1);},y=function(v){return T+(H-T-B)*(1-v/max);};
+  const path=function(arr){return arr.map(function(v,i){return (i?"L":"M")+x(i).toFixed(1)+" "+y(v).toFixed(1);}).join("");};
+  let g="";
+  [0,.5,1].forEach(function(t){g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(max*t)+'" y2="'+y(max*t)+'" stroke="var(--line)" stroke-dasharray="4 5"/>'+
+    '<text x="'+(L-6)+'" y="'+(y(max*t)+4)+'" text-anchor="end" font-size="11" fill="var(--muted)">'+fpShort(max*t)+'</text>';});
+  const step=Math.max(1,Math.ceil(n/6));
+  for(let i=0;i<n;i+=step)g+='<text x="'+x(i)+'" y="'+(H-8)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+(i?fpYmStr(Y0+i).slice(2).replace("-","."):"지금")+'</text>';
+  const area=path(b)+"L"+x(b.length-1)+" "+y(0)+"L"+x(0)+" "+y(0)+"Z";
+  return '<svg class="fpchart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="빚 잔액이 줄어드는 그래프">'+g+
+    '<path d="'+area+'" fill="#0ea472" opacity=".12"/>'+
+    '<path d="'+path(a)+'" fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 6"/>'+
+    '<path d="'+path(b)+'" fill="none" stroke="#0ea472" stroke-width="3.5" stroke-linecap="round"/>'+
+    '<circle cx="'+x(b.length-1)+'" cy="'+y(0)+'" r="6" fill="#f59e0b" stroke="var(--card)" stroke-width="3"/></svg>'+
+    '<div class="fplg"><span><i style="background:#7c3aed"></i>지금 수입만으로</span><span><i style="background:#0ea472"></i>벌기 플랜까지 더하면</span></div>';
+}
+
+/* ---- 입력 ---- */
+function fpIn(sig,val,lab,o){
+  o=o||{};
+  const type=o.type||"text",money=o.money!==false&&type==="text";
+  const v=type==="text"&&money?(Math.round(+val||0)).toLocaleString("ko-KR"):(val==null?"":val);
+  return '<label class="fpf"><span>'+lab+'</span><input type="'+type+'" data-sig="'+sig+'"'+
+    (money?' inputmode="'+(o.dec?"decimal":"numeric")+'" class="fpm"':'')+
+    (o.dec?' data-dec="1"':'')+(o.txt?' data-txt="1"':'')+
+    ' value="'+esc(o.dec?val:v)+'" onchange="fpEd(this)"></label>';
+}
+function fpTx(sig,val,lab){return '<label class="fpf"><span>'+lab+'</span><input type="text" data-sig="'+sig+'" data-txt="1" value="'+esc(val)+'" onchange="fpEd(this)"></label>';}
+function fpEd(el){
+  const f=fpS();if(!f)return;
+  const p=String(el.dataset.sig||"").split(".");
+  let tgt=null,k=p[p.length-1];
+  if(p[0]==="base"||p[0]==="pension"||p[0]==="sub") tgt=f[p[0]];
+  else if(f[p[0]]&&Array.isArray(f[p[0]])) tgt=f[p[0]].find(function(x){return x.id===p[1];});
+  if(!tgt)return;
+  let v;
+  if(el.type==="checkbox") v=el.checked;
+  else if(el.type==="month") v=el.value||tgt[k];
+  else if(el.dataset.txt) v=el.value;
+  else if(el.dataset.dec) v=Math.max(0,parseFloat(String(el.value).replace(/[^\d.]/g,""))||0);
+  else v=Math.max(0,Math.round(+String(el.value).replace(/[^\d.]/g,"")||0));
+  tgt[k]=v;save();
+  setTimeout(function(){
+    const ae=document.activeElement,sg=ae&&ae.dataset?ae.dataset.sig:"";
+    render();
+    if(sg){const n=document.querySelector('[data-sig="'+sg+'"]');if(n){try{n.focus();if(n.select&&n.type==="text")n.select();}catch(e){}}}
+  },0);
+}
+function fpAdd(list){
+  const f=fpS();if(!f)return;const Y0=fpYm0();
+  const blank={debts:{name:"새 대출",balance:0,rate:0,min:0},earns:{name:"새 수입",amount:0,start:fpYmStr(Y0+1),on:true},
+    goals:{name:"새 목표",target:0,current:0,due:fpYmStr(Y0+12)}}[list];
+  if(!blank)return;blank.id=uid();f[list].push(blank);save();render();
+  setTimeout(function(){const n=document.querySelector('[data-sig="'+list+"."+blank.id+'.name"]');if(n){n.focus();n.select();}},0);
+}
+function fpDel(list,id){
+  const f=fpS();if(!f)return;const i=f[list].findIndex(function(x){return x.id===id;});if(i<0)return;
+  const it=f[list].splice(i,1)[0];save();render();
+  try{toast("'"+(it.name||"항목")+"' 지웠어요");}catch(e){}
+}
+function fpStrat(v){const f=fpS();if(!f)return;f.base.strategy=v==="snowball"?"snowball":"avalanche";save();render();}
+function fpPct(el){const f=fpS();if(!f)return;f.base.pct=Math.max(0,Math.min(100,+el.value||0));
+  const o=document.getElementById("fpPctOut");if(o)o.textContent=f.base.pct+"%";save();clearTimeout(fpPct.t);fpPct.t=setTimeout(render,250);}
+function fpUseBudget(){const s=mS(),f=fpS();if(!s||!f)return;const b=mnBudget(s,ymNow());if(!b)return;f.base.living=b;save();render();}
+
+/* ---- 「나의 머니 플랜」 앱 백업 가져오기 ---- */
+function fpImport(){
+  const s=mS();if(!s)return;
+  const ta=document.getElementById("fpImp"),msg=document.getElementById("fpImpMsg");
+  let v;try{v=JSON.parse((ta&&ta.value)||"");}catch(e){v=null;}
+  if(!v||!v.base){if(msg)msg.textContent="데이터 형식이 맞지 않아요. 머니 플랜의 [백업] 탭에서 복사한 글을 그대로 붙여넣어 주세요.";return;}
+  const b=v.base||{},cards=Array.isArray(v.cards)?v.cards:[];
+  const cardSum=cards.reduce(function(t,c){return t+(+c.amount||0);},0);
+  s.fp={base:{salary:b.salary,living:(+b.fixed||0)+cardSum,cash:b.cash,pct:b.pct,strategy:b.strategy},
+    debts:v.debts||[],earns:v.earns||[],goals:v.goals||[],pension:v.pension||{},sub:v.sub||{}};
+  fpNorm(s);save();render();
+  try{toast("머니 플랜 데이터를 가져왔어요 ✓");}catch(e){}
+}
+
+/* ---- 화면 ---- */
+function fpStat(k,v,c){return '<div class="fprow"><span>'+k+'</span><b'+(c?' class="'+c+'"':'')+'>'+v+'</b></div>';}
+function fpView(){
+  const s=mS(),f=fpNorm(s),b=f.base,Y0=fpYm0();
+  const A=fpSim(f,false),B=fpSim(f,true);
+  const debt=fpSum(f.debts,"balance");
+  const net=b.cash+f.pension.balance+f.sub.balance-debt;
+  const free=A.baseFree+fpEarnAt(f,Y0,true);
+  const inc=b.salary+fpEarnAt(f,Y0,true),in12=b.salary+fpEarnAt(f,Y0+12,true);
+  const blank=!b.salary&&!debt&&!f.goals.length&&!b.cash;
+
+  const date=debt<=0?"빚 없음 ✓":B.months===null?"계산 불가":fpYmKo(Y0+B.months);
+  const sub=debt<=0?"갚을 빚이 없어요. 목표 저축에 집중해요.":B.months===null?"최소 상환액이 이자보다 적거나 여유금이 부족해요.":
+    "앞으로 "+B.months+"개월 · 내야 할 이자 약 "+fpKw(B.interest);
+  const hero='<div class="fphero">'+
+    '<div class="fpgrad"><span class="fpk">빚 졸업 예정</span><b class="fpbig">'+date+'</b><p>'+sub+'</p>'+
+      '<div class="fpchips">'+
+        '<div><span>순자산</span><b>'+fpKw(net)+'</b></div>'+
+        '<div><span>남은 빚</span><b>'+fpKw(debt)+'</b></div>'+
+        '<div><span>월 여유금</span><b'+(free<0?' class="over"':'')+'>'+fpKw(free)+'</b></div>'+
+        '<div><span>1년 뒤 월수입</span><b>'+fpKw(in12)+'</b></div>'+
+      '</div></div>'+
+    '<div class="fpchartbox"><b>📉 빚이 줄어드는 길</b>'+(debt>0?fpChart(f):'<div class="tpempty">빚을 적으면 갚아나가는 그래프가 그려져요.</div>')+'</div>'+
+  '</div>';
+
+  const intro=blank?'<div class="fpintro">🎯 <b>머니 플랜</b> — 목표, 빚 졸업 날짜, 앞으로 벌 계획, 퇴직연금·청약을 한 곳에서 봐요. '+
+    '예전 「나의 머니 플랜」 앱에 적어둔 게 있다면 맨 아래 <b>가져오기</b>로 한 번에 옮길 수 있어요.</div>':'';
+
+  /* 목표 */
+  const goals=f.goals.map(function(g,i){
+    const p=g.target?Math.min(100,g.current/g.target*100):0,left=fpYm(g.due)-Y0,need=Math.max(0,g.target-g.current);
+    return '<div class="fpitem">'+
+      '<button type="button" class="fpx" aria-label="삭제" onclick="fpDel(\'goals\',\''+g.id+'\')">×</button>'+
+      '<div class="fpgrid">'+fpTx("goals."+g.id+".name",g.name,"목표")+fpIn("goals."+g.id+".target",g.target,"목표 금액")+
+        fpIn("goals."+g.id+".current",g.current,"지금 모은 돈")+fpIn("goals."+g.id+".due",g.due,"기한",{type:"month"})+'</div>'+
+      '<div class="fpbar"><i style="width:'+p+'%;background:'+FPCOL[i%6]+'"></i></div>'+
+      '<div class="fpsub">'+p.toFixed(0)+'% 달성 · '+(need<=0?'목표 달성! 🎉':left>0?'매달 <b>'+fpKw(need/left)+'</b>씩 '+left+'개월':'기한이 지났어요')+'</div>'+
+    '</div>';}).join("");
+  const goalSec='<div class="wsec"><div class="wsh"><b>🎯 나의 목표</b><span class="wsn">'+f.goals.length+'개</span><span class="spacer"></span></div>'+
+    (goals||'<div class="tpempty">비상금, 여행, 전세 보증금처럼 모을 돈을 적으면<br>매달 얼마씩 모아야 하는지 알려줄게요.</div>')+
+    '<button class="tpadd" onclick="fpAdd(\'goals\')">＋ 목표 추가</button></div>';
+
+  /* 수입 · 생활비 · 벌기 */
+  const bud=mnBudget(s,ymNow());
+  const earns=f.earns.map(function(e){
+    return '<div class="fpitem"><button type="button" class="fpx" aria-label="삭제" onclick="fpDel(\'earns\',\''+e.id+'\')">×</button>'+
+      '<div class="fpgrid">'+fpTx("earns."+e.id+".name",e.name,"수입원")+fpIn("earns."+e.id+".amount",e.amount,"월 금액")+
+      fpIn("earns."+e.id+".start",e.start,"시작 월",{type:"month"})+
+      '<label class="fpf fpck"><span>반영</span><input type="checkbox" data-sig="earns.'+e.id+'.on" '+(e.on?"checked":"")+' onchange="fpEd(this)"></label></div></div>';}).join("");
+  const saved=(A.months!==null&&B.months!==null)?A.months-B.months:null;
+  const flowSec='<div class="fpcols">'+
+    '<div class="wsec"><div class="wsh"><b>💵 한 달 돈의 흐름</b><span class="spacer"></span></div>'+
+      '<div class="fpgrid two">'+fpIn("base.salary",b.salary,"월 실수령액")+fpIn("base.living",b.living,"한 달 생활비 (고정지출·카드 포함)")+
+        fpIn("base.cash",b.cash,"현금·예적금 합계")+'</div>'+
+      (bud&&bud!==b.living?'<div class="mfhint">재테크 이번 달 예산은 '+won(bud)+'원이에요<button type="button" class="btn sm" onclick="fpUseBudget()">생활비로 쓰기</button></div>':'')+
+      fpStat("들어오는 돈",fpKw(inc),"ok")+fpStat("생활비",fpKw(b.living))+fpStat("빚 최소 상환",fpKw(fpSum(f.debts,"min")))+
+      fpStat("퇴직연금 · 청약",fpKw(f.pension.monthly+f.sub.monthly))+fpStat("남는 돈",fpKw(free),free<0?"over":"lav")+'</div>'+
+    '<div class="wsec"><div class="wsh"><b>🌱 벌어나갈 플랜</b><span class="wsn">'+f.earns.length+'개</span><span class="spacer"></span></div>'+
+      (earns||'<div class="tpempty">부업, 연봉 인상, 사이드 수익처럼 앞으로 늘릴 수입.<br>시작 월부터 빚 갚기에 반영돼요.</div>')+
+      '<button class="tpadd" onclick="fpAdd(\'earns\')">＋ 수입 플랜 추가</button>'+
+      (f.earns.length?fpStat("지금 월수입",fpKw(inc))+fpStat("1년 뒤 월수입",fpKw(in12),"ok"):'')+
+      (saved>0?'<div class="fpnote">벌기 플랜 덕분에 <b>'+saved+'개월</b> 빨리 졸업하고, 이자 <b>'+fpKw(A.interest-B.interest)+'</b>을 아껴요.</div>':'')+
+    '</div></div>';
+
+  /* 빚 */
+  const debts=f.debts.map(function(d){
+    return '<div class="fpitem"><button type="button" class="fpx" aria-label="삭제" onclick="fpDel(\'debts\',\''+d.id+'\')">×</button>'+
+      '<div class="fpgrid">'+fpTx("debts."+d.id+".name",d.name,"이름")+fpIn("debts."+d.id+".balance",d.balance,"남은 금액")+
+      fpIn("debts."+d.id+".rate",d.rate,"연 금리 %",{dec:1})+fpIn("debts."+d.id+".min",d.min,"월 최소 상환")+'</div></div>';}).join("");
+  const ex=Math.max(0,free)*b.pct/100;
+  const ord=B.ds.filter(function(d){return d.done!==null;}).sort(function(x,y){return x.done-y.done;});
+  const debtSec='<div class="wsec"><div class="wsh"><b>🏔 빚 갚기 플랜</b><span class="wsn">'+f.debts.length+'개</span><span class="spacer"></span>'+
+      (debt?'<em>'+fpKw(debt)+'</em>':'')+'</div>'+
+    '<div class="fpcols in">'+
+      '<div>'+(debts||'<div class="tpempty">대출, 할부, 마이너스통장까지.<br>빚이 없다면 최고예요!</div>')+
+        '<button class="tpadd" onclick="fpAdd(\'debts\')">＋ 빚 추가</button></div>'+
+      '<div><div class="mnvt fpseg">'+
+          '<button type="button" class="'+(b.strategy==="avalanche"?"on":"")+'" onclick="fpStrat(\'avalanche\')">금리 높은 것부터</button>'+
+          '<button type="button" class="'+(b.strategy==="snowball"?"on":"")+'" onclick="fpStrat(\'snowball\')">잔액 작은 것부터</button></div>'+
+        '<div class="fpsub">'+(b.strategy==="snowball"?"작은 빚부터 없애 성취감을 빨리 느끼는 방법이에요.":"이자를 가장 적게 내는 방법이에요.")+'</div>'+
+        '<label class="fpf"><span>월 여유금 중 추가 상환에 쓸 비율 · <b id="fpPctOut">'+b.pct+'%</b></span>'+
+          '<input type="range" min="0" max="100" step="5" value="'+b.pct+'" oninput="fpPct(this)"></label>'+
+        '<div class="fpsub">매달 추가로 <b>'+fpKw(ex)+'</b> 더 갚고, 나머지 <b>'+fpKw(Math.max(0,free)-ex)+'</b>은 목표 저축용이에요.</div>'+
+        '<div class="fpord"><b>졸업 순서</b>'+(f.debts.length?ord.map(function(d,i){
+          return fpStat('<i class="fpn" style="background:'+FPCOL[i%6]+'">'+(i+1)+'</i>'+esc(d.name),fpYmKo(d.done));}).join("")+
+          (B.months===null?'<div class="fpnote warn">지금 설정으로는 다 갚을 수 없어요. 추가 상환 비율이나 수입을 늘려 보세요.</div>':'')
+          :'<div class="fpsub">빚을 추가하면 졸업 순서가 보여요.</div>')+'</div>'+
+      '</div></div></div>';
+
+  /* 연금 · 청약 */
+  const P=f.pension,nM=Math.max(0,(P.retire-P.age)*12),r=P.rate/1200,gr=Math.pow(1+r,nM);
+  const fv=P.balance*gr+P.monthly*(r?(gr-1)/r:nM),put=P.balance+P.monthly*nM;
+  const U=f.sub,leftC=Math.max(0,U.goal-U.count),sp=U.goal?Math.min(100,U.count/U.goal*100):100;
+  const saveSec='<div class="fpcols">'+
+    '<div class="wsec"><div class="wsh"><b>🏦 퇴직연금</b><span class="spacer"></span></div>'+
+      '<div class="fpgrid">'+fpIn("pension.balance",P.balance,"현재 적립액")+fpIn("pension.monthly",P.monthly,"월 적립액")+
+        fpIn("pension.rate",P.rate,"연 수익률 %",{dec:1})+fpIn("pension.age",P.age,"현재 나이")+fpIn("pension.retire",P.retire,"받을 나이")+'</div>'+
+      fpStat(P.retire+"세에 예상 적립액",fpKw(fv),"lav")+fpStat("그중 내가 넣은 돈",fpKw(put))+fpStat("불어난 돈",fpKw(fv-put),"ok")+'</div>'+
+    '<div class="wsec"><div class="wsh"><b>🏠 주택청약</b><span class="spacer"></span></div>'+
+      '<div class="fpgrid">'+fpIn("sub.balance",U.balance,"현재 잔액")+fpIn("sub.monthly",U.monthly,"월 납입액")+
+        fpIn("sub.count",U.count,"납입한 회차")+fpIn("sub.goal",U.goal,"목표 회차")+'</div>'+
+      '<div class="fpbar"><i style="width:'+sp+'%;background:#0891b2"></i></div>'+
+      fpStat("목표 회차까지",leftC?leftC+"회 ("+fpYmKo(Y0+leftC)+")":"달성!","sky")+fpStat("1년 뒤 잔액",fpKw(U.balance+U.monthly*12))+
+      (U.monthly>250000?'<div class="fpnote warn">월 25만원을 넘는 금액은 회차 인정 금액에 들어가지 않아요.</div>':'')+
+      '<div class="fpsub">2024년 11월부터 월 인정 한도가 25만원으로 올랐어요.</div></div>'+
+  '</div>';
+
+  /* 가져오기 */
+  const imp='<details class="wsec fpimp"'+(blank?" open":"")+'><summary class="wsh"><b>📥 「나의 머니 플랜」에서 가져오기</b></summary>'+
+    '<div class="fpsub">예전 앱의 <b>백업</b> 탭에서 [내 데이터 복사]를 누른 뒤 아래에 붙여넣으세요. 카드값은 생활비에 더해서 들어가요. 지금 플랜 화면의 숫자는 덮어써져요.</div>'+
+    '<textarea id="fpImp" class="mono" rows="4" placeholder="여기에 붙여넣기"></textarea>'+
+    '<div class="fpimpbar"><button type="button" class="btn primary sm" onclick="fpImport()">가져오기</button><span id="fpImpMsg" class="fpsub"></span></div>'+
+  '</details>';
+
+  return intro+hero+goalSec+flowSec+debtSec+saveSec+imp;
+}
+
+
 /* ---- 화면 ---- */
 function mnView(){
+  if(mnVw()==="plan") return mnViewTabs()+fpView();
   const s=DATA[cur],ym=mnYm(s);
   const list=mnSpendM(s,ym), spent=mnSum(list);
   const fleft=mnFixedLeft(s,ym), fsum=mnSum(fleft);
