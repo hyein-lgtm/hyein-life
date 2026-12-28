@@ -2718,13 +2718,15 @@ function finHtml(){
 function cardSheetHtml(c){
   const t=today(),ym0=ymOf(t),months=[];for(let i=-1;i<12;i++)months.push(ymAdd(ym0,i));
   const s=cardSchedule(c,months[0],months[months.length-1]),d=cardDebt(c);
-  let h='<div class="lbl3">미결제 이용잔액</div><div class="big3">'+won(d)+'<small>원</small></div>'+
+  let h='<div class="lbl3">총 미결제 잔액</div><div class="big3">'+won(d)+'<small>원</small></div>'+
     '<div class="cap3" style="margin:4px 0 8px"><span>매월 '+c.payDay+'일 결제'+(c.limit?' · 한도 '+kw(c.limit):'')+'</span><span>'+(hasBase(c)?esc(c.balAt.slice(5,10).replace("-","."))+' 기준':'잔액 미입력')+'</span></div>';
-  h+='<div class="fl3">월별 청구</div>'+months.map(ym=>{const o=s[ym];if(!o)return "";if(!o.amt&&!o.plan&&o.kind!=="확정")return "";
-    const st=o.status==="미결제"?'<span class="tag3 bad">미결제</span>':(o.status==="결제 완료"||o.status==="자동 결제")?'<span class="tag3">결제됨</span>':'';
-    return '<div class="kv"><span>'+ymKo(ym)+(o.kind==="확정"?'<span class="tag3 cf">확정</span>':'<span class="tag3">추정</span>')+st+'<small>'+md(o.date)+(o.instP?' · 할부 '+won(o.instP)+'원':'')+(o.plan?' · 예정 구매 '+won(o.plan)+'원 별도':'')+'</small></span>'+
-      '<b>'+(o.amt!=null?won(o.amt)+"원":"—")+'<button class="lk2" data-act="billEdit" data-id="'+c.id+'" data-v="'+ym+'">입력</button>'+(o.date<=addD(t,31)&&o.amt?'<button class="lk2" data-act="billPaid" data-id="'+c.id+'" data-v="'+ym+'">'+(o.bill&&o.bill.paid?"취소":"결제함")+'</button>':'')+'</b></div>';}).join("")+
-    '<div class="mini3"><button data-act="billEditAny" data-id="'+c.id+'">다른 달 청구금액 입력</button></div>';
+  h+=debtSplitHtml(c);
+  h+='<div class="fl3">월별 상환 계획</div>'+months.map(ym=>{const o=s[ym];if(!o)return "";if(!o.amt&&!o.plan&&o.kind!=="확정")return "";
+    const rest=Math.max(0,(o.amt||0)-(o.paid||0)),pastDue=o.date<t&&rest>0&&(o.status==="미결제"||o.status==="일부 결제");
+    const st=pastDue?'<span class="tag3 bad">미납 '+won(rest)+'원</span>':o.status==="일부 결제"?'<span class="tag3">'+won(rest)+'원 남음</span>':(o.status==="결제 완료"||o.status==="자동 결제")?'<span class="tag3">결제됨</span>':'';
+    return '<div class="kv"><span>'+ymKo(ym)+(o.kind==="확정"?'<span class="tag3 cf">확정 청구</span>':'<span class="tag3">예상 상환</span>')+st+'<small>'+md(o.date)+(o.instP?' · 할부 '+won(o.instP)+'원':'')+(o.plan?' · 예정 구매 '+won(o.plan)+'원 별도':'')+'</small></span>'+
+      '<b>'+(o.amt!=null?won(o.amt)+"원":"—")+'<button class="lk2" data-act="billEdit" data-id="'+c.id+'" data-v="'+ym+'">청구액</button>'+(o.date<=addD(t,31)&&o.amt?'<button class="lk2" data-act="billPaid" data-id="'+c.id+'" data-v="'+ym+'">'+(o.bill&&o.bill.paid?"납부 수정":"납부")+'</button>':'')+'</b></div>';}).join("")+
+    '<div class="mini3"><button data-act="billEditAny" data-id="'+c.id+'">다른 달 확정 청구액 입력</button></div>';
   const inst=S.items.filter(x=>x.pay==="credit"&&x.card===c.id&&x.inst>1&&x.status!=="plan").map(x=>({x,rem:billParts(x).filter(p=>p.date>=t&&!p.payoff)})).filter(o=>o.rem.length);
   if(inst.length)h+='<div class="fl3">할부</div>'+inst.map(o=>K(esc(o.x.memo||sub(o.x.cat).name),won(o.rem.reduce((s,p)=>s+p.amt,0))+"원","",(o.x.inst-o.rem.length)+"/"+o.x.inst+"회 · "+(o.x.free?"무이자":"유이자")+(isBaseItem(o.x,c)?" · 기존 잔액 포함":""),' data-act="edit" data-id="'+o.x.id+'"')).join("");
   h+='<details class="adv3"><summary>카드 정보 수정'+ic("chevD",16)+'</summary>'+cardForm(c)+'</details>';
@@ -2786,6 +2788,7 @@ function refreshSheet(){if(!SHEET)return;const b=document.getElementById("sheetB
   const openIdx=[...b.querySelectorAll("details")].map(d=>d.open);const ae=document.activeElement,sel=ae&&ae.dataset&&ae.dataset.s;
   const after=()=>{[...b.querySelectorAll("details")].forEach((d,i)=>{if(openIdx[i])d.open=true;});if(sel){const n=b.querySelector('[data-s="'+sel+'"]');if(n)try{n.focus();}catch(e){}}};
   if(SHEET.kind==="pay"){paySheet(SHEET.arg);return;}
+  if(SHEET.kind==="bill")return;   /* 입력 중인 청구액 창은 다시 그리지 않아요 */
   if(SHEET.kind==="set"){const y=b.parentElement.scrollTop;b.innerHTML=settingsHtml([]);after();b.parentElement.scrollTop=y;}
   else if(SHEET.kind==="card"){const c=cardOf(SHEET.arg);if(!c){closeSheet();return;}const y=b.parentElement.scrollTop;b.innerHTML=cardSheetHtml(c);after();b.parentElement.scrollTop=y;}}
 function openAdd(){F.add=newDraft();openSheet("add","지출 기록",'<div id="addForm"></div>');drawForm("add");setTimeout(()=>{const a=document.getElementById("addAmt");if(a)a.focus();},120);}
@@ -2998,15 +3001,15 @@ function loanBefore(l,ym,P){
     const paid=l.done.includes(m)||S.items.some(x=>x.id==="g_loanp_"+l.id+"_"+m);if(!paid)R-=(l.over&&l.over[m]?l.over[m].p:P);}
   return R;
 }
-function payItem(kind,id,ym){
+function payItem(kind,id,ym,force){
   const t=today();let o=null;
   if(kind==="card"){const c=cardOf(id);if(!c||c.kind!=="credit")return null;
     const s=cardSchedule(c,ym,ym)[ym];if(!s)return null;
     const b=s.bill,explicit=!!(b&&b.paid),due=s.amt||0;
-    if(ym<oblStart("card",c)&&!(b&&b.unpaid&&due>0&&!explicit))return null;   /* 관리 시작 전 회차는 실제 미납만 */
+    if(!force&&ym<oblStart("card",c)&&!(b&&b.unpaid&&due>0&&!explicit))return null;   /* 관리 시작 전 회차는 실제 미납만 */
     if(!due&&!explicit)return null;
     const auto=!explicit&&s.status==="자동 결제";
-    o={kind,id,ym,name:c.name+" 카드대금",est:s.kind!=="확정",sub:s.kind==="확정"?"확정 청구":"추정 청구",date:s.date,due,
+    o={kind,id,ym,name:c.name+" 카드대금",est:s.kind!=="확정",sub:s.kind==="확정"?"확정 청구액":"예상 상환액",date:s.date,due,
       paid:explicit?s.paid:(auto?due:0),paidAt:explicit&&b.paidAt?b.paidAt.slice(0,10):(auto?s.date:""),auto};}
   else if(kind==="loan"){const l=S.fin.loans.find(x=>x.id===id);if(!l||ym<oblStart("loan",l))return null;
     const P=loanAt0(l,ymAdd(thisYm(),-1)).p||l.principal;const R=loanBefore(l,ym,P);
@@ -3065,14 +3068,14 @@ function payBlk(){
   const done=s.L.items.filter(o=>o.state==="done"),open=s.L.items.filter(o=>o.state!=="done");
   h+=(PAYDONE||!open.length?s.L.items:open).map(payRow).join("");
   if(done.length&&open.length)h+='<div class="mini3"><button data-act="payDone">'+(PAYDONE?'완료한 항목 접기':'완료한 항목 '+done.length+'건 보기')+'</button></div>';
-  if(s.L.items.some(o=>o.est&&o.state!=="done"))h+='<p class="note3" style="margin-bottom:0">‘약’은 추정 청구액이에요. 명세서가 나오면 항목을 눌러 실제 청구액을 입력해요.</p>';
+  if(s.L.items.some(o=>o.est&&o.state!=="done"))h+='<p class="note3" style="margin-bottom:0">‘약’은 예상 상환액이에요. 카드사 명세서가 나오면 항목을 눌러 확정 청구액을 입력해요.</p>';
   return h+'</div>';
 }
 function payHomeRow(){
   const off=payDefOff(),s=paySummary(off);if(!s.L.items.length)return "";
   return '<div class="kv tap" data-tab="fin" style="padding-top:0"><span>'+(+s.L.r.ym.slice(5,7))+'월 남은 납부<small>'+(s.left?s.left+'건'+(s.late?' · 미납 '+s.late+'건':''):'모두 납부 완료')+'</small></span><b class="'+(s.late?"neg":"")+'">'+won(s.rest)+'원</b></div>';
 }
-function payFind(key){const p=String(key).split("|");return p.length===3?payItem(p[0],p[1],p[2]):null;}
+function payFind(key){const p=String(key).split("|");return p.length===3?payItem(p[0],p[1],p[2],true):null;}
 /* 미리 낼 회차를 고를 수 있게: 아직 안 낸 회차(지난 미납 포함) 최대 4개 */
 function payChoices(o){const out=[];for(let m=ymAdd(o.ym,-12),k=0;k<16&&out.length<4;k++,m=ymAdd(m,1)){const p=payItem(o.kind,o.id,m);if(p&&(p.state!=="done"||m===o.ym))out.push(p);}return out;}
 function paySheet(key){
@@ -3082,7 +3085,7 @@ function paySheet(key){
     (ch.length>1?'<div class="fl3" style="margin-top:0">납부 회차</div><div class="pick3">'+ch.map(p=>'<button class="'+(p.ym===o.ym?"on":"")+'" data-act="payOpen" data-v="'+esc(p.key)+'">'+(+p.ym.slice(5,7))+'월분'+(p.state==="late"?' · 미납':'')+'</button>').join("")+'</div>':'')+
     '<div class="lbl3"'+(ch.length>1?' style="margin-top:14px"':'')+'>'+md(o.date)+' 납부 예정 · '+esc(o.sub)+'</div><div class="big3">'+(o.est?'<small style="font-size:16px">약 </small>':'')+won(o.due)+'<small>원</small></div>'+
     (o.paid?'<div class="sub3">실제 납부 <b>'+won(o.paid)+'원</b>'+(o.paid!==o.due?' · 예정보다 <b class="'+(o.paid<o.due?"neg":"")+'">'+(o.paid>o.due?'+':'−')+won(Math.abs(o.paid-o.due))+'원</b>':'')+(o.auto?' (자동이체로 처리)':'')+(o.kind==="loan"?'<br>원금 '+won(o.paidP)+'원 · 이자 '+won(o.paidI)+'원':'')+'</div>':'')+
-    (o.est?'<div class="mini3" style="margin-top:6px"><button data-act="billEdit" data-id="'+esc(o.id)+'" data-v="'+o.ym+'">실제 청구액 입력</button></div>':'')+
+    (o.est?'<div class="mini3" style="margin-top:6px"><button data-act="billEdit" data-id="'+esc(o.id)+'" data-v="'+o.ym+'">확정 청구액 입력</button></div>':'')+
     (o.kind==="loan"?payInp("payP",o.paid?o.paidP:o.principal,"실제 상환 원금")+payInp("payI",o.paid?o.paidI:o.interest,"실제 낸 이자")+'<div class="cap3" style="margin-top:8px"><span>합계</span><span id="paySum">'+won(o.paid||o.due)+'원</span></div>'
       :'<div class="fl3">'+(o.paid?'이 회차에 낸 총액':'실제 납부금액')+'</div><div class="amt3" style="margin-bottom:0"><input id="payAmt" inputmode="numeric" value="'+won(amt)+'" aria-label="납부금액"><span>원</span></div>')+
     '<div class="fl3">납부일</div><input class="in3" style="margin-top:0" type="date" id="payDate" value="'+esc(o.state==="done"&&o.paidAt?o.paidAt:today())+'">'+
@@ -3124,6 +3127,52 @@ function payOver(key,clear){
   else{const x=S.fin.fixed.find(f=>f.id===o.id);if(!x)return;x.over=x.over||{};
     const a=readMoney("ovA");if(clear||a===x.amt)delete x.over[o.ym];else x.over[o.ym]=a;}
   save();renderAll();paySheet(key);toast(clear?"정기 금액으로 되돌렸어요":(+o.ym.slice(5,7))+"월분만 바꿨어요 · 다음 달은 그대로");
+}
+/* ---------- 카드: 총 미결제 잔액 = 지난 미납 + 남은 확정 청구 + 예상 상환 ---------- */
+function debtSplit(c){
+  const t=today(),d=cardDebt(c),from=hasBase(c)?ymOf(c.balAt):ymAdd(ymOf(t),-1);
+  const s=cardSchedule(c,from,ymAdd(ymOf(t),36));let late=0,conf=0,est=0,next=null;
+  Object.values(s).forEach(o=>{if(!o.amt)return;const rest=Math.max(0,o.amt-(o.paid||0));if(!rest)return;
+    if(o.date<t){if(o.status==="미결제"||o.status==="일부 결제")late+=rest;return;}
+    if(o.kind==="확정")conf+=rest;else{est+=rest;if(!next)next=o;}});
+  return {debt:d,late,conf,est,other:d-late-conf-est,next};
+}
+function debtSplitHtml(c){
+  if(!hasBase(c)&&!cardDebt(c))return "";
+  const x=debtSplit(c);
+  return '<div class="fl3">총 미결제 잔액 구성</div>'+
+    (x.late?K('지난 미납','<span class="neg">'+won(x.late)+'원</span>','','납부일이 지났는데 아직 안 낸 청구'):'')+
+    K('확정 청구 (남은 금액)',won(x.conf)+'원','','카드사 명세서로 확정된 금액')+
+    K('예상 상환',won(x.est)+'원','',x.next?md(x.next.date)+' 결제부터 · 남은 부채가 넘어가요':'남은 부채가 다음 결제일로 넘어가요')+
+    (x.other?K('아직 청구 일정에 없는 금액',won(x.other)+'원','','3년 이후 할부 등'):'');
+}
+/* ---------- 확정 청구액 입력 (앱 안 입력창) ---------- */
+function billSheet(cid,ym,back){
+  const c=cardOf(cid);if(!c)return;
+  const pick=!ym,m=ym||ymAdd(ymOf(today()),1),b=billOf(c,m),o=cardSchedule(c,m,m)[m]||{};
+  const auto=b&&b.amt!=null?null:o.amt;
+  openSheet("bill",c.name+" 확정 청구액",
+    (pick?'<div class="fl3" style="margin-top:0">청구 월</div><input class="in3" style="margin-top:0" type="month" id="billYm" value="'+m+'">':'<div class="lbl3">'+ymKo(m)+' · '+md(o.date||payDateOf(c,m))+' 결제</div>')+
+    '<div class="sub3" style="margin-top:6px">'+(b&&b.amt!=null?'지금 확정 청구액 <b>'+won(b.amt)+'원</b>':'지금은 예상 상환액 <b>'+won(o.amt||0)+'원</b>으로 계산 중')+'</div>'+
+    '<div class="fl3">카드사 명세서의 청구 금액</div><div class="amt3" style="margin-bottom:0"><input id="billAmt" inputmode="numeric" placeholder="'+(auto!=null?won(auto):'0')+'" value="'+(b&&b.amt!=null?won(b.amt):'')+'" aria-label="확정 청구액"><span>원</span></div>'+
+    ((o.date||"")<=today()&&!pick?'<label class="chk3" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="billUnpaid"'+(b&&b.unpaid?' checked':'')+'> 결제일에 못 냈어요 (미결제)</label>':'')+
+    '<p class="note3">확정 청구액은 그 달에 낼 금액이에요. 총 미결제 잔액에서 이 금액을 뺀 나머지는 다음 결제일 이후 <b>예상 상환액</b>으로 자동으로 넘어가요.</p>'+
+    '<button class="save3" data-act="billSave">확정 청구액 저장</button>'+
+    (b&&b.amt!=null?'<div class="mini3" style="justify-content:center"><button data-act="billAuto">예상 상환액으로 되돌리기</button></div>':''),
+    {cid,ym:m,pick,back});
+  setTimeout(()=>{const a=document.getElementById("billAmt");if(a){a.addEventListener("input",()=>{const v=+a.value.replace(/[^\d]/g,"")||0;a.value=v?won(v):"";});try{a.focus();}catch(e){}}},120);
+}
+function billBack(arg){const k=arg.back;if(k&&k.kind==="pay")paySheet(k.arg);else if(k&&k.kind==="card")ACT.cardSheet({dataset:{id:k.arg}});else closeSheet();}
+function billSave(auto){
+  if(!SHEET||SHEET.kind!=="bill")return;const a=SHEET.arg,c=cardOf(a.cid);if(!c)return;
+  let ym=a.ym;if(a.pick){const v=(document.getElementById("billYm")||{}).value;if(!/^\d{4}-\d{2}$/.test(v||"")){toast("청구 월을 골라 주세요");return;}ym=v;}
+  const el=document.getElementById("billAmt"),raw=el?String(el.value).replace(/[^\d]/g,""):"";
+  const un=document.getElementById("billUnpaid");
+  const b=upsertBill(c,ym);
+  if(auto||raw===""){b.amt=null;}else b.amt=+raw;
+  if(un){b.unpaid=un.checked;if(b.unpaid){b.paid=false;b.paidAmt=null;b.paidAt="";}}
+  save();renderAll();billBack(a);
+  toast(b.amt==null?ymKo(ym)+" 예상 상환액으로 계산해요":ymKo(ym)+" 확정 청구 "+won(b.amt)+"원");
 }
 /* ---------- 저장 · 취소 ---------- */
 function dropRecs(arr){const now=Date.now();arr.forEach(x=>{const i=S.items.indexOf(x);if(i>=0){S.items.splice(i,1);S.del[x.id]=now;}});}
@@ -3169,7 +3218,12 @@ function nextObligation(){
   const items=Object.values(ev[d]);
   return {date:d,items,total:items.reduce((s,o)=>s+o.amt,0)};
 }
-Object.assign(ACT,{payOver(el){payOver(el.dataset.v,false);},payOverClear(el){payOver(el.dataset.v,true);},payOpen(el){paySheet(el.dataset.v);},paySave(el){paySave(el.dataset.v);},payUndo(el){payUndo(el.dataset.v);},
+Object.assign(ACT,{
+  billEdit(el){billSheet(el.dataset.id,el.dataset.v,SHEET?{kind:SHEET.kind,arg:SHEET.arg}:null);},
+  billEditAny(el){billSheet(el.dataset.id,null,SHEET?{kind:SHEET.kind,arg:SHEET.arg}:null);},
+  billPaid(el){paySheet("card|"+el.dataset.id+"|"+el.dataset.v);},
+  billSave(){billSave(false);},billAuto(){billSave(true);},
+  payOver(el){payOver(el.dataset.v,false);},payOverClear(el){payOver(el.dataset.v,true);},payOpen(el){paySheet(el.dataset.v);},paySave(el){paySave(el.dataset.v);},payUndo(el){payUndo(el.dataset.v);},
   payNav(el){PAYOFF=payOff()+(+el.dataset.v);renderPage();},payDone(){PAYDONE=!PAYDONE;renderPage();}});
 </script>
 <script>
