@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<!-- 이 페이지는 어떤 외부 서버로도 데이터를 보낼 수 없어요 (connect-src 'none', form-action 'none') -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<!-- 이 페이지는 어떤 외부 서버로도 데이터를 보낼 수 없어요 (connect-src https://www.googleapis.com, form-action 'none') -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; connect-src https://www.googleapis.com; form-action 'none'; frame-src https://accounts.google.com; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#2563eb">
@@ -411,6 +411,7 @@ select.inp{appearance:auto}
 .mchips button{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:3px 9px;font-size:11.5px;font-weight:700;color:var(--muted)}
 .mchips button.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
 .migr{background:var(--blue-xl);border:1px solid var(--line-hover);border-radius:13px;padding:11px 13px;font-size:12.5px;line-height:1.7;margin-top:12px}
+.lock.warn{background:#ffd36b;color:#2d2245}
 .bnav{display:none}
 @media(max-width:900px){
   .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -439,7 +440,8 @@ select.inp{appearance:auto}
     <a class="back" href="./">← Life OS</a>
     <div><h1>💳 소비 노트</h1><p>예산을 지키고, 새는 돈을 먼저 막아요</p></div>
     <span class="sp"></span>
-    <span class="lock" title="기록은 이 기기의 브라우저에만 저장돼요">🔒 이 기기에만 저장</span>
+    <button class="lock" id="syBadge" data-act="syNow" style="display:none;border:0;cursor:pointer;color:#fff" title="눌러서 지금 동기화"></button>
+    <span class="lock" title="기록은 이 기기 브라우저에 저장돼요">🔒 이 기기 저장</span>
     <button class="tbtn" id="themeBtn" data-act="theme" aria-label="화면 밝기 바꾸기">🌙</button>
   </div>
   <nav class="maintabs" id="mainTabs" aria-label="화면">
@@ -567,7 +569,7 @@ function blank(){return {v:2,items:[],cats:defCats(),buckets:JSON.parse(JSON.str
   goal:{year:2030},fin:null,
   fundBase:{},carry:true,dayMode:"auto",dayManual:30000,high:100000,
   startDay:10,practiceStart:DEF_PRACTICE,officialStart:DEF_OFFICIAL,
-  mode:"period",tab:"home",rp:"month",trend:"day",migratedAt:"",migratedFrom:0};}
+  mode:"period",tab:"home",rp:"month",trend:"day",migratedAt:"",migratedFrom:0,mt:0,del:{}};}
 
 /* ---------- 정리(검증) ---------- */
 const isD=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||""));
@@ -585,7 +587,7 @@ function cleanItem(x,st){
     inst:pay==="credit"?Math.min(36,Math.max(1,Math.round(+x.inst||1))):1,
     nature:NATURE[x.nature]?x.nature:"plan",rep:REP[x.rep]?x.rep:"once",
     memo:String(x.memo||"").slice(0,80),refund:refund,refundAt:refund&&isD(x.refundAt)?x.refundAt:(refund?at.slice(0,10):""),
-    loan:String(x.loan||""),src:String(x.src||"manual").slice(0,40),mig:!!x.mig};
+    loan:String(x.loan||""),src:String(x.src||"manual").slice(0,40),mig:!!x.mig,u:+x.u||0};
 }
 function norm(d){
   const s=blank();if(!d||typeof d!=="object")return s;
@@ -610,7 +612,8 @@ function norm(d){
   if(s.practiceStart>s.officialStart)s.practiceStart=s.officialStart;
   s.mode=d.mode==="month"?"month":"period";s.tab=d.tab==="goal"?"fin":["home","report","card","fin","set"].includes(d.tab)?d.tab:"home";
   s.rp=d.rp==="week"?"week":"month";s.trend=["day","week","month"].includes(d.trend)?d.trend:"day";
-  s.migratedAt=String(d.migratedAt||"");s.migratedFrom=posInt(d.migratedFrom,0);
+  s.migratedAt=String(d.migratedAt||"");s.migratedFrom=posInt(d.migratedFrom,0);s.mt=+d.mt||0;
+  s.del={};const cut=Date.now()-150*864e5;if(d.del&&typeof d.del==="object")Object.keys(d.del).forEach(k=>{const v=+d.del[k];if(v>cut)s.del[k]=v;});
   s.items=(Array.isArray(d.items)?d.items:[]).map(x=>cleanItem(x,s)).filter(Boolean);
   return s;
 }
@@ -644,9 +647,12 @@ function load(){
   const b=blank();b.fin=normFin(null,null);return b;
 }
 let S;
-function save(){
+/* quiet=true: 탭 이동처럼 이 기기 화면 상태만 바뀐 경우 (연동·수정 시각 안 건드림) */
+function save(quiet){
+  if(!quiet)S.mt=Date.now();
   try{localStorage.setItem(KEY2,JSON.stringify(S));}catch(e){toast("⚠ 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요");return;}
   snapshot();
+  if(!quiet&&typeof syTouch==="function")syTouch();
 }
 /* 하루 한 번 자동 스냅샷(최근 7일치) — 실수로 지워도 되돌릴 수 있게 */
 function snapshot(){
@@ -893,7 +899,7 @@ function submit(k){
   if(!f.cat){toast("분류를 골라주세요");return;}
   const at=((f.custom||k==="edit")&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(f.at))?f.at.slice(0,16):nowAt();
   const it=cleanItem({id:f.id||uid(),at:at,amt:f.amt,cat:f.cat,pay:f.pay||"check",card:f.card,inst:f.inst,nature:f.nature||sub(f.cat).nat,rep:f.rep||sub(f.cat).rep,
-    memo:(f.memo||"").trim(),refund:k==="edit"?f.refund:0,refundAt:f.refund?(f.refundAt||today()):"",loan:f.cat==="fixed.loanp"?f.loan:"",src:k==="edit"?(f.src||"manual"):"manual"},S);
+    memo:(f.memo||"").trim(),u:Date.now(),refund:k==="edit"?f.refund:0,refundAt:f.refund?(f.refundAt||today()):"",loan:f.cat==="fixed.loanp"?f.loan:"",src:k==="edit"?(f.src||"manual"):"manual"},S);
   if(k==="add"){
     /* 같은 날 같은 분류·금액·메모가 10분 안에 또 들어오면 한 번 물어봐요 */
     const dup=S.items.find(x=>x.cat===it.cat&&x.amt===it.amt&&x.memo===it.memo&&x.at.slice(0,10)===it.at.slice(0,10)&&Math.abs(new Date(x.at)-new Date(it.at))<=10*60000);
@@ -927,14 +933,14 @@ function closeEdit(){document.getElementById("ov").classList.remove("on");F.edit
 let undoBox=null;
 function delItem(id){
   const i=S.items.findIndex(x=>x.id===id);if(i<0)return;
-  const it=S.items.splice(i,1)[0];save();renderAll();undoBox=it;
-  toast("'"+(it.memo||sub(it.cat).name)+" "+won(it.amt)+"원' 지웠어요",()=>{if(undoBox){S.items.push(undoBox);undoBox=null;save();renderAll();}});
+  const it=S.items.splice(i,1)[0];S.del[it.id]=Date.now();save();renderAll();undoBox=it;
+  toast("'"+(it.memo||sub(it.cat).name)+" "+won(it.amt)+"원' 지웠어요",()=>{if(undoBox){delete S.del[undoBox.id];undoBox.u=Date.now();S.items.push(undoBox);undoBox=null;save();renderAll();}});
 }
 function again(id){
   const x=S.items.find(i=>i.id===id);if(!x)return;
-  const it=cleanItem(Object.assign({},x,{id:uid(),at:nowAt(),refund:0,refundAt:"",src:"again",mig:false}),S);
+  const it=cleanItem(Object.assign({},x,{id:uid(),at:nowAt(),refund:0,refundAt:"",src:"again",mig:false,u:Date.now()}),S);
   S.items.push(it);save();closeEdit();renderAll();
-  const nid=it.id;toast("↻ "+(it.memo||sub(it.cat).name)+" "+won(it.amt)+"원 다시 등록했어요",()=>{const j=S.items.findIndex(z=>z.id===nid);if(j>=0){S.items.splice(j,1);save();renderAll();}});
+  const nid=it.id;toast("↻ "+(it.memo||sub(it.cat).name)+" "+won(it.amt)+"원 다시 등록했어요",()=>{const j=S.items.findIndex(z=>z.id===nid);if(j>=0){S.items.splice(j,1);S.del[nid]=Date.now();save();renderAll();}});
 }
 function saveTpl(k){
   const f=F[k];keepMemo(k);if(!(f.amt>0&&f.cat)){toast("금액과 분류를 먼저 채워주세요");return;}
@@ -960,7 +966,7 @@ function genRules(){
       const y=+ym.slice(0,4),m=+ym.slice(5,7)-1,d=ds(new Date(y,m,Math.min(r.day,dim(y,m))));
       if(r.end&&ym>r.end)break;
       if(d<=t&&d>=S.officialStart&&!r.done.includes(ym)){
-        const it=cleanItem({id:uid(),at:d+"T09:00",amt:r.amt,cat:r.cat,pay:r.pay,card:r.card,inst:1,nature:r.nature||sub(r.cat).nat,rep:"repeat",memo:r.name,src:"rule:"+r.id,loan:r.loan||""},S);
+        const it=cleanItem({id:"g_rule_"+r.id+"_"+ym,u:Date.now(),at:d+"T09:00",amt:r.amt,cat:r.cat,pay:r.pay,card:r.card,inst:1,nature:r.nature||sub(r.cat).nat,rep:"repeat",memo:r.name,src:"rule:"+r.id,loan:r.loan||""},S);
         if(it){S.items.push(it);n++;}r.done.push(ym);
       }
       const nx=new Date(y,m+1,1);ym=nx.getFullYear()+"-"+p2(nx.getMonth()+1);
@@ -1281,7 +1287,7 @@ function renderCards(){
 /* ====================== 설정 ====================== */
 function renderSettings(){
   const usedMajors={};S.buckets.forEach(b=>b.majors.forEach(m=>usedMajors[m]=b.id));
-  let h='<div class="card"><div class="chead"><h3>🎯 월 생활비 · 카테고리 예산</h3><span class="sp"></span><em>합계 '+won(manualGen()+fundBudget())+'원 (일반 '+kw(manualGen())+' + 적립 '+kw(fundBudget())+')</em></div>'+
+  let h=syncCard()+'<div class="card sec"><div class="chead"><h3>🎯 월 생활비 · 카테고리 예산</h3><span class="sp"></span><em>합계 '+won(manualGen()+fundBudget())+'원 (일반 '+kw(manualGen())+' + 적립 '+kw(fundBudget())+')</em></div>'+
     (S.fin.auto&&finOn()?'<div class="migr" style="margin:0 0 8px">💼 지금은 <b>재정 탭의 소득 기준</b>으로 생활비 예산을 자동 계산 중이에요(이번 달 일반 생활 '+won(genBudget(rangeAt(0)))+'원). 아래 카테고리 금액은 나누는 <b>비율</b>로 쓰이고, 경조사·여행 적립 금액은 그대로 적립돼요.</div>':'');
   h+=S.buckets.map(b=>'<div class="li">'+(b.reserve?'':'<button class="x2" data-act="delBucket" data-id="'+b.id+'" aria-label="예산 삭제">✕</button>')+
     '<div class="fgrid"><label>이름<input class="inp" value="'+esc(b.name)+'" data-s="b:'+b.id+':name"></label><label>월 예산<input class="inp m" inputmode="numeric" value="'+won(b.amt)+'" data-s="b:'+b.id+':amt"></label>'+
@@ -1341,7 +1347,7 @@ function renderSettings(){
     '<div class="migr">🔄 <b>데이터 이전</b><br>'+(S.migratedAt?'기존 소비 노트 기록 '+S.migratedFrom+'건을 새 분류로 옮겼어요 ('+esc(S.migratedAt.slice(0,10))+'). 기존 기록은 지우지 않고 원래 저장 칸에 그대로 있어요.':'새로 시작한 소비 노트예요.')+
       (migN?'<br>분류를 확인할 옮겨온 기록이 <b>'+migN+'건</b> 있어요. <button class="lmore" data-act="showMig">기록에서 보기</button>':'')+
       (orig?'<br><button class="btn sm" style="margin-top:6px" data-act="dlOrig">⬇ 옮기기 전 원본(v1) 받기</button>':'')+'</div>'+
-    '<div class="privacy">🔒 <div>기록·예산·대출·저축 정보는 <b>이 기기의 브라우저에만</b> 저장돼요. 이 페이지는 외부 서버로 데이터를 보낼 수 없게 막혀 있어요. 기기를 바꾸기 전에는 JSON 백업을 받아두세요.</div></div>'+
+    '<div class="privacy">🔒 <div>기록·예산·대출·저축 정보는 <b>이 기기의 브라우저</b>에 저장돼요. 이 페이지가 밖으로 보낼 수 있는 곳은 <b>내 구글 드라이브</b> 하나뿐이고, 연동을 켰을 때 비밀번호로 잠근 파일만 올려요. 기기를 바꾸기 전에는 JSON 백업을 받아두세요.</div></div>'+
     '<button class="btn danger sm" style="margin-top:10px" data-act="wipe">전체 기록 지우기</button></div>';
   document.getElementById("settings").innerHTML=h;
 }
@@ -1401,7 +1407,8 @@ function importJSON(txt){
   const d=JSON.parse(txt);if(!d||!Array.isArray(d.items))throw new Error("소비 노트 백업 파일이 아니에요");
   const n=(d.v===2||Array.isArray(d.cats))?norm(d):fromV1(d);
   if(!confirm("백업의 기록 "+n.items.length+"건으로 지금 기록 "+S.items.length+"건을 바꿀까요?\n(지금 상태는 자동 스냅샷에 남겨둬요)"))return;
-  snapshotNow("복원 전");S=n;OFF=0;save();renderAll();toast("복원했어요 ✓ "+S.items.length+"건");
+  snapshotNow("복원 전");const keepDel=Object.assign({},S.del),now=Date.now(),ids=new Set(n.items.map(x=>x.id));S.items.forEach(x=>{if(!ids.has(x.id))keepDel[x.id]=now;});
+  n.items.forEach(x=>{x.u=now;delete keepDel[x.id];});n.del=keepDel;S=n;OFF=0;save();renderAll();toast("복원했어요 ✓ "+S.items.length+"건");
 }
 function snapshotNow(tag){try{let a=JSON.parse(localStorage.getItem(SNAP)||"[]");if(!Array.isArray(a))a=[];a.push({d:today()+" "+tag,n:S.items.length,data:JSON.stringify(S)});a=a.slice(-7);localStorage.setItem(SNAP,JSON.stringify(a));}catch(e){}}
 function parseCSV(t){const rows=[];let row=[],cell="",q=false;
@@ -1436,7 +1443,7 @@ function importCSV(txt){
     const natV=get(r,"성격")||get(r,"구분");const nature=/충동/.test(natV)?"impulse":/필수|need/.test(natV)?"need":/선택|계획|want/.test(natV)?"plan":sub(cat).nat;
     const repV=get(r,"반복");const rep=/반복/.test(repV)?"repeat":/일회/.test(repV)?"once":sub(cat).rep;
     const inst=+(get(r,"할부").replace(/[^\d]/g,""))||1;
-    const it=cleanItem({id:uid(),at:m[1]+"-"+p2(m[2])+"-"+p2(m[3])+"T"+p2(tm[1])+":"+p2(tm[2]),amt:amt,cat:cat,pay:pay,card:card,inst:inst,nature:nature,rep:rep,memo:memo,refund:+get(r,"환불").replace(/[^\d]/g,"")||0,src:"csv",mig:!isV2},S);
+    const it=cleanItem({id:uid(),u:Date.now(),at:m[1]+"-"+p2(m[2])+"-"+p2(m[3])+"T"+p2(tm[1])+":"+p2(tm[2]),amt:amt,cat:cat,pay:pay,card:card,inst:inst,nature:nature,rep:rep,memo:memo,refund:+get(r,"환불").replace(/[^\d]/g,"")||0,src:"csv",mig:!isV2},S);
     if(!it){bad++;return;}if(seen[key(it)]){skip++;return;}seen[key(it)]=1;S.items.push(it);add++;
   });
   save();renderAll();toast("CSV에서 "+add+"건을 더했어요"+(skip?" · 이미 있는 "+skip+"건 건너뜀":"")+(bad?" · 못 읽은 "+bad+"줄":""));
@@ -1445,14 +1452,14 @@ function wipe(){
   if(!S.items.length){toast("지울 기록이 없어요");return;}
   if(!confirm("기록 "+S.items.length+"건을 모두 지울까요?\n지우기 전 상태는 자동 스냅샷에 남겨둬요."))return;
   if(!confirm("정말 지울까요?"))return;
-  snapshotNow("지우기 전");S.items=[];save();renderAll();toast("모두 지웠어요 · 설정 › 스냅샷에서 되돌릴 수 있어요");
+  snapshotNow("지우기 전");S.items.forEach(x=>S.del[x.id]=Date.now());S.items=[];save();renderAll();toast("모두 지웠어요 · 설정 › 스냅샷에서 되돌릴 수 있어요");
 }
 
 /* ====================== 공통 ====================== */
 let tT=null;
 function toast(m,onUndo){const t=document.getElementById("toast"),b=document.getElementById("toastBtn");document.getElementById("toastMsg").textContent=m;
   b.style.display=onUndo?"":"none";b.onclick=()=>{if(onUndo)onUndo();t.classList.remove("on");};t.classList.add("on");clearTimeout(tT);tT=setTimeout(()=>t.classList.remove("on"),onUndo?6000:2800);}
-function setTab(t){S.tab=t;save();document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
+function setTab(t){S.tab=t;save(true);document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id==="p-"+t));
   document.getElementById("rangeBar").style.display=(t==="home"||t==="report")?"":"none";renderPage();window.scrollTo({top:0});}
 function renderRange(){const r=R();
@@ -1467,7 +1474,7 @@ function renderAll(){const r=R();POOL=r.practice?"pr":"off";renderRange();render
 const ACT={
   theme(){const d=document.documentElement.getAttribute("data-theme")==="dark";if(d)document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme","dark");
     try{localStorage.setItem("hyein_theme",d?"light":"dark");}catch(e){}document.getElementById("themeBtn").textContent=d?"🌙":"☀️";renderPage();},
-  mode(el){S.mode=el.dataset.v==="month"?"month":"period";OFF=0;save();renderAll();},
+  mode(el){S.mode=el.dataset.v==="month"?"month":"period";OFF=0;save(true);renderAll();},
   shift(el){const n=+el.dataset.v,r=rangeAt(OFF+n);if(r.empty||r.end<S.practiceStart){toast("🧪 연습 기간("+md(S.practiceStart)+") 전에는 기록이 없어요");return;}OFF+=n;selDay=null;renderAll();},
   now(){OFF=0;selDay=null;renderAll();},
   amtAdd(el){const k=el.dataset.k,v=+el.dataset.v;F[k].amt=v?Math.min(9999999999,(F[k].amt||0)+v):0;const a=document.getElementById(k+"Amt");if(a)a.value=F[k].amt?won(F[k].amt):"";syncSave(k);},
@@ -1487,8 +1494,8 @@ const ACT={
   focusAdd(){focusAdd();},
   pickDay(el){const d=el.dataset.v;selDay=selDay===d?null:d;renderCalendar();renderList();if(selDay&&window.innerWidth<=900)document.getElementById("list").scrollIntoView({behavior:"smooth",block:"start"});},
   lf(el){LF=el.dataset.v;renderList();},
-  rpkind(el){S.rp=el.dataset.v==="week"?"week":"month";save();renderReport();},
-  trend(el){S.trend=el.dataset.v;save();renderTrend();},
+  rpkind(el){S.rp=el.dataset.v==="week"?"week":"month";save(true);renderReport();},
+  trend(el){S.trend=el.dataset.v;save(true);renderTrend();},
   addCard(){S.cards.push({id:uid(),name:"새 카드",kind:"credit",payDay:14,cutDay:0});save();renderCards();},
   delCard(el){const id=el.dataset.id,n=S.items.filter(x=>x.card===id).length;if(n&&!confirm("이 카드로 쓴 기록 "+n+"건은 같은 종류의 다른 카드로 옮겨요. 지울까요?"))return;
     const c=cardOf(id);S.cards=S.cards.filter(x=>x.id!==id);const alt=S.cards.find(x=>c&&x.kind===c.kind);S.items.forEach(x=>{if(x.card===id)x.card=alt?alt.id:"";});save();renderAll();},
@@ -1513,7 +1520,7 @@ const ACT={
   delRule(el){if(!confirm("이 반복 지출 규칙을 지울까요? (이미 만든 기록은 남아요)"))return;S.rules=S.rules.filter(r=>r.id!==el.dataset.id);save();renderSettings();},
   exportJSON(){exportJSON();},exportCSV(){exportCSV(false);},pick(el){pick(el.dataset.v);},gpt(){gptPack();},wipe(){wipe();},
   restoreSnap(el){let a=[];try{a=JSON.parse(localStorage.getItem(SNAP)||"[]");}catch(e){}const s=a[+el.dataset.v];if(!s)return;
-    if(!confirm(s.d+" 시점(기록 "+s.n+"건)으로 되돌릴까요?\n지금 상태도 스냅샷으로 남겨둬요."))return;snapshotNow("되돌리기 전");S=norm(JSON.parse(s.data));OFF=0;save();renderAll();toast("되돌렸어요 ✓");},
+    if(!confirm(s.d+" 시점(기록 "+s.n+"건)으로 되돌릴까요?\n지금 상태도 스냅샷으로 남겨둬요."))return;snapshotNow("되돌리기 전");{const n=norm(JSON.parse(s.data)),now=Date.now(),ids=new Set(n.items.map(x=>x.id)),dl=Object.assign({},S.del);S.items.forEach(x=>{if(!ids.has(x.id))dl[x.id]=now;});n.items.forEach(x=>{x.u=now;delete dl[x.id];});n.del=dl;S=n;}OFF=0;save();renderAll();toast("되돌렸어요 ✓");},
   dlOrig(){let o=null;try{o=localStorage.getItem(ORIG)||localStorage.getItem(KEY1);}catch(e){}if(o)download("소비노트_v1_원본_"+stamp()+".json",o,"application/json");},
   showMig(){LF="mig";setTab("home");setTimeout(()=>document.getElementById("list").scrollIntoView({behavior:"smooth"}),100);}
 };
@@ -1613,7 +1620,7 @@ function genFixed(){
     if(d>t||d<S.officialStart)return;
     /* 이미 직접 적은 같은 고정비가 있으면 새로 만들지 않아요 */
     const dup=S.items.some(x=>x.cat===cat&&x.amt===amt&&Math.abs(diffD(x.at.slice(0,10),d))<=5);
-    if(!dup){const it=cleanItem({id:uid(),at:d+"T09:00",amt:amt,cat:cat,pay:pay,card:card,nature:"need",rep:"repeat",memo:memo,src:src,loan:loan||""},S);if(it){S.items.push(it);n++;}}
+    if(!dup){const it=cleanItem({id:"g_"+src.replace(":","_")+"_"+ym,u:Date.now(),at:d+"T09:00",amt:amt,cat:cat,pay:pay,card:card,nature:"need",rep:"repeat",memo:memo,src:src,loan:loan||""},S);if(it){S.items.push(it);n++;}}
     done.push(ym);
   };
   for(let ym=os;ym<=ymOf(t);ym=ymAdd(ym,1)){
@@ -1834,7 +1841,7 @@ function renderFin(){
       '<label>투자 수익률 가정 (연 %, 0=반영 안 함)<input class="inp m" inputmode="decimal" value="'+f.rate+'" data-s="fin:rate"></label>'+
       '<label>목표 연도<input class="inp m" inputmode="numeric" value="'+S.goal.year+'" data-s="goal:year"></label></div>'+
     '<p class="note">자동 산정을 켜면 카테고리 예산은 지금 비율 그대로 자유 소비 가능 금액에 맞춰 늘거나 줄어요. 비정기 적립금은 설정 탭의 「경조사·여행 적립」 금액('+kw(fundBudget())+'원)을 써요.</p>'+
-    '<div class="privacy">🔒 <div>소득·대출·잔액 같은 정보도 <b>이 기기 브라우저에만</b> 저장되고, 외부로 보내지 않아요.</div></div></div>';
+    '<div class="privacy">🔒 <div>소득·대출·잔액 같은 정보도 이 기기 브라우저에 저장되고, 연동을 켜도 <b>비밀번호로 잠근 파일</b>로만 내 구글 드라이브에 올라가요.</div></div></div>';
   document.getElementById("fin").innerHTML=h;
 }
 /* 재정 설정 입력 처리 */
@@ -1861,7 +1868,7 @@ function setFin(el,kind,id,key,val){
   }
   /* 이번 달 이미 자동으로 만든 기록이 있으면 바뀐 금액·납부일을 따라가게 */
   const ym=ymOf(today());
-  const sync=(src,amt,day)=>S.items.forEach(x=>{if(x.src===src&&ymOf(x.at)===ym){if(amt!=null&&amt>0)x.amt=amt;if(day){const y=+ym.slice(0,4),m=+ym.slice(5,7)-1;x.at=ds(new Date(y,m,Math.min(day,dim(y,m))))+x.at.slice(10);}}});
+  const sync=(src,amt,day)=>S.items.forEach(x=>{if(x.src===src&&ymOf(x.at)===ym){x.u=Date.now();if(amt!=null&&amt>0)x.amt=amt;if(day){const y=+ym.slice(0,4),m=+ym.slice(5,7)-1;x.at=ds(new Date(y,m,Math.min(day,dim(y,m))))+x.at.slice(10);}}});
   if(kind==="ff"){const x=f.fixed.find(o=>o.id===id);if(x){sync("fix:"+x.id,x.amt,x.day);S.items.forEach(i=>{if(i.src==="fix:"+x.id)i.cat=x.cat;});}}
   if(kind==="fl"){const l=f.loans.find(o=>o.id===id);if(l){sync("loanp:"+l.id,null,l.day);sync("loani:"+l.id,l.interest,l.day);
     const pi=S.items.find(x=>x.src==="loanp:"+l.id&&ymOf(x.at)===ym);if(pi&&l.principal){const others=sum(S.items.filter(x=>x!==pi&&x.cat==="fixed.loanp"&&x.loan===l.id&&(!l.asOf||x.at.slice(0,10)>l.asOf)));pi.amt=Math.max(1,Math.min(l.principal,l.balance-others));}}}
@@ -1887,6 +1894,165 @@ Object.assign(ACT,{
 </script>
 <script>
 "use strict";
+/* =====================================================================
+   PC·모바일 연동 — 내 구글 드라이브에 '암호화된 파일 하나'만 올려요.
+   · 비밀번호로 만든 키(PBKDF2 → AES-GCM)로 이 기기에서 잠근 뒤 올려서, 구글도 내용을 못 읽어요.
+   · 드라이브 권한은 drive.file: 이 앱이 만든 파일만 보여요.
+   · 기록은 건별로 합쳐요(양쪽에서 적어도 사라지지 않음). 지운 기록은 '지움 표시'로 전해요.
+   ===================================================================== */
+const SY_KEY="hyein_spend_sync",SY_FILE="soviNote.sync.enc",SY_SCOPE="https://www.googleapis.com/auth/drive.file",SY_ITER=310000;
+let SY=(()=>{try{return JSON.parse(localStorage.getItem(SY_KEY))||{};}catch(e){return {};}})();
+let syTok=null,syExp=0,syBusy=false,syTimer=null,syKey=null,syStatusTxt="";
+function sySave(){try{localStorage.setItem(SY_KEY,JSON.stringify(SY));}catch(e){}}
+function syCid(){if(SY.cid)return SY.cid;try{const g=JSON.parse(localStorage.getItem("hyein_gsync_v1")||"{}");return g.cid||"";}catch(e){return "";}}
+function syOn(){return !!(SY.use&&syCid()&&SY.k);}
+function syDev(){if(!SY.dev){SY.dev=/Mobi|Android|iPhone|iPad/.test(navigator.userAgent)?"휴대폰":"PC";sySave();}return SY.dev;}
+function hhmm(t){const d=new Date(t);return p2(d.getHours())+":"+p2(d.getMinutes());}
+function syStatus(t,ok){syStatusTxt=t;const e=document.getElementById("syStat");if(e)e.textContent=t;const b=document.getElementById("syBadge");
+  if(b){b.textContent=syOn()?(ok===false?"☁️ 연동 확인 필요":"☁️ "+(SY.last?"연동 "+hhmm(SY.last):"연동 중")):"";b.style.display=syOn()?"":"none";b.classList.toggle("warn",ok===false);}}
+/* ---------- 암호화 ---------- */
+const b64=u=>btoa(String.fromCharCode.apply(null,new Uint8Array(u)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveKey(pass,salt){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:SY_ITER,hash:"SHA-256"},base,{name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
+}
+async function loadKey(){if(syKey)return syKey;if(!SY.k)throw new Error("비밀번호를 먼저 정해 주세요");
+  syKey=await crypto.subtle.importKey("raw",unb64(SY.k),{name:"AES-GCM"},false,["encrypt","decrypt"]);return syKey;}
+async function seal(obj){const key=await loadKey(),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({app:"hyein-spend-sync",v:1,salt:SY.salt,iv:b64(iv),ct:b64(ct),at:obj.at,dev:obj.dev});}
+async function open_(txt){const w=JSON.parse(txt);if(!w||w.app!=="hyein-spend-sync")throw new Error("연동 파일 형식이 아니에요");
+  if(w.salt!==SY.salt)throw new Error("다른 비밀번호로 잠긴 파일이에요");
+  const key=await loadKey();let pt;
+  try{pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(w.iv)},key,unb64(w.ct));}catch(e){throw new Error("비밀번호가 달라요. 처음 정한 비밀번호로 다시 연결해 주세요");}
+  return JSON.parse(new TextDecoder().decode(pt));}
+/* ---------- 구글 인증 · 드라이브 ---------- */
+function gReady(){return !!(window.google&&window.google.accounts&&window.google.accounts.oauth2);}
+function loadGsi(){return new Promise((res,rej)=>{if(gReady())return res();const s=document.createElement("script");s.src="https://accounts.google.com/gsi/client";s.async=true;
+  s.onload=()=>setTimeout(()=>gReady()?res():rej(new Error("구글 로그인 스크립트를 못 불러왔어요")),50);s.onerror=()=>rej(new Error("구글 로그인 스크립트를 못 불러왔어요"));document.head.appendChild(s);});}
+function syAuth(inter){
+  return new Promise(async(res,rej)=>{
+    if(syTok&&Date.now()<syExp-60000)return res(syTok);
+    const cid=syCid();if(!cid)return rej(new Error("구글 클라이언트 ID가 없어요"));
+    try{await loadGsi();}catch(e){return rej(e);}
+    let done=false;
+    const tc=window.google.accounts.oauth2.initTokenClient({client_id:cid,scope:SY_SCOPE,
+      callback:r=>{done=true;if(r&&r.access_token){syTok=r.access_token;syExp=Date.now()+((+r.expires_in||3600)*1000);res(syTok);}else rej(new Error("구글 인증이 취소됐어요"));},
+      error_callback:e=>{done=true;rej(new Error(inter?"구글 인증 실패 ("+((e&&e.type)||"unknown")+")":"needs-tap"));}});
+    try{tc.requestAccessToken(inter?{}:{prompt:""});}catch(e){rej(e);}
+    setTimeout(()=>{if(!done)rej(new Error(inter?"응답이 없어요. 팝업 차단을 확인해 주세요":"needs-tap"));},inter?60000:8000);
+  });
+}
+async function syApi(url,opt,inter){
+  let t=await syAuth(!!inter);opt=opt||{};opt.headers=Object.assign({Authorization:"Bearer "+t},opt.headers||{});
+  let r=await fetch(url,opt);
+  if(r.status===401){syTok=null;t=await syAuth(!!inter);opt.headers.Authorization="Bearer "+t;r=await fetch(url,opt);}
+  return r;
+}
+async function syFind(inter){
+  if(SY.fid)return SY.fid;
+  const q=encodeURIComponent("name='"+SY_FILE+"' and trashed=false");
+  const r=await syApi("https://www.googleapis.com/drive/v3/files?spaces=drive&fields=files(id,modifiedTime)&orderBy=modifiedTime desc&q="+q,null,inter);
+  if(!r.ok)throw new Error("드라이브 조회 실패 ("+r.status+")");
+  const j=await r.json();if(j.files&&j.files.length){SY.fid=j.files[0].id;sySave();return SY.fid;}return null;
+}
+async function syPull(inter){
+  const id=await syFind(inter);if(!id)return null;
+  const r=await syApi("https://www.googleapis.com/drive/v3/files/"+id+"?alt=media",null,inter);
+  if(r.status===404){SY.fid=null;sySave();return null;}
+  if(!r.ok)throw new Error("내려받기 실패 ("+r.status+")");
+  return await open_(await r.text());
+}
+async function syPush(inter){
+  const at=Date.now(),body=await seal({at:at,dev:syDev(),data:S});
+  const id=await syFind(inter);let r;
+  if(id)r=await syApi("https://www.googleapis.com/upload/drive/v3/files/"+id+"?uploadType=media&fields=id",{method:"PATCH",headers:{"Content-Type":"application/octet-stream"},body:body},inter);
+  else{const bd="sv"+at,meta=JSON.stringify({name:SY_FILE,mimeType:"application/octet-stream",description:"소비 노트 연동 파일 (암호화됨)"});
+    r=await syApi("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+bd},
+      body:"--"+bd+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+bd+"\r\nContent-Type: application/octet-stream\r\n\r\n"+body+"\r\n--"+bd+"--"},inter);}
+  if(!r.ok)throw new Error("올리기 실패 ("+r.status+")");
+  const j=await r.json().catch(()=>({}));if(j&&j.id)SY.fid=j.id;
+  SY.at=at;SY.dirty=false;SY.last=Date.now();sySave();
+}
+/* ---------- 합치기 ---------- */
+function unionDone(a,b){return Array.from(new Set([].concat(a||[],b||[])));}
+/* 설정(예산·재정·분류)은 더 최근에 바꾼 쪽을 따르고, 처음 연결하는 기기는 드라이브 쪽 설정을 따라요. 기록은 건별로 합쳐요 */
+function mergeState(local,remote,preferRemote){
+  const newer=(preferRemote||(remote.mt||0)>=(local.mt||0))?remote:local,older=newer===local?remote:local;
+  const out=norm(JSON.parse(JSON.stringify(newer)));
+  const del=Object.assign({},older.del||{},newer.del||{});
+  Object.keys(older.del||{}).forEach(k=>{del[k]=Math.max(+(older.del||{})[k]||0,+(newer.del||{})[k]||0);});
+  const map={};
+  [older.items||[],newer.items||[]].forEach(arr=>arr.forEach(x=>{const c=map[x.id];if(!c||(+x.u||0)>(+c.u||0))map[x.id]=x;}));
+  out.items=Object.values(map).filter(x=>!(del[x.id]&&del[x.id]>=(+x.u||0))).map(x=>cleanItem(x,out)).filter(Boolean);
+  out.del=del;
+  /* 자동 등록 표시는 양쪽 것을 합쳐서 같은 고정비가 두 번 생기지 않게 */
+  const od=(arr,k)=>{const m={};(arr||[]).forEach(o=>m[o.id]=o);return m;};
+  const oR=od(older.rules);out.rules.forEach(r=>{if(oR[r.id])r.done=unionDone(r.done,oR[r.id].done);});
+  if(older.fin){const oF=od(older.fin.fixed),oL=od(older.fin.loans);
+    out.fin.fixed.forEach(x=>{if(oF[x.id])x.done=unionDone(x.done,oF[x.id].done);});
+    out.fin.loans.forEach(l=>{if(oL[l.id]){l.done=unionDone(l.done,oL[l.id].done);l.idone=unionDone(l.idone,oL[l.id].idone);}});}
+  out.mt=Math.max(local.mt||0,remote.mt||0);
+  return out;
+}
+function sameItems(a,b){const k=s=>JSON.stringify((s.items||[]).map(x=>x.id+":"+(x.u||0)).sort())+JSON.stringify(s.del||{});return k(a)===k(b)&&(a.mt||0)===(b.mt||0);}
+async function sySync(inter){
+  if(syBusy||!syOn())return;syBusy=true;syStatus("동기화 중…");
+  try{
+    const r=await syPull(inter);
+    if(!r){await syPush(inter);SY.joined=true;sySave();syStatus("올렸어요 · "+hhmm(Date.now()));}
+    else{
+      const merged=mergeState(S,r.data,!SY.joined);
+      const changedHere=!sameItems(merged,S),changedThere=!sameItems(merged,r.data);
+      if(changedHere){snapshotNow("연동 전");const tab=S.tab;S=merged;S.tab=tab;try{localStorage.setItem(KEY2,JSON.stringify(S));}catch(e){}
+        try{renderAll();}catch(e){}}
+      if(changedThere||SY.dirty)await syPush(inter);
+      SY.dirty=false;SY.last=Date.now();SY.joined=true;sySave();
+      syStatus((changedHere?"받아서 합쳤어요":"최신 상태")+" · "+hhmm(Date.now())+(r.dev&&r.dev!==syDev()?" ("+r.dev+" 기록 포함)":""));
+    }
+  }catch(e){const m=(e&&e.message)||String(e);syStatus(m==="needs-tap"?"🔑 [지금 동기화]를 눌러 구글에 다시 연결해 주세요":"⚠ "+m,false);}
+  syBusy=false;
+}
+function syTouch(){if(!syOn())return;SY.dirty=true;sySave();clearTimeout(syTimer);syTimer=setTimeout(()=>sySync(false),2500);}
+async function syConnect(){
+  const cidEl=document.getElementById("syCid");if(cidEl&&cidEl.value.trim()){SY.cid=cidEl.value.trim();}
+  if(!syCid()){toast("구글 클라이언트 ID를 넣어 주세요");return;}
+  const pass=(document.getElementById("syPass")||{}).value||"",pass2=(document.getElementById("syPass2")||{}).value||"";
+  if(pass.length<6){toast("비밀번호는 6자 이상으로 정해 주세요");return;}
+  syStatus("구글에 연결 중…");
+  try{
+    await syAuth(true);
+    /* 드라이브에 이미 연동 파일이 있으면 그 파일의 salt로 키를 만들어요(두 번째 기기) */
+    const id=await syFind(true);let salt;
+    if(id){const r=await syApi("https://www.googleapis.com/drive/v3/files/"+id+"?alt=media",null,true);const w=JSON.parse(await r.text());salt=w.salt;}
+    else{if(pass!==pass2){toast("비밀번호 확인이 달라요");syStatus("");return;}salt=b64(crypto.getRandomValues(new Uint8Array(16)));}
+    const key=await deriveKey(pass,unb64(salt));SY.k=b64(await crypto.subtle.exportKey("raw",key));SY.salt=salt;syKey=null;SY.use=true;SY.joined=false;sySave();
+    try{await sySync(true);}catch(e){}
+    if(syStatusTxt.indexOf("비밀번호가 달라요")>=0){SY.k="";SY.use=false;sySave();renderSettings();return;}
+    toast(id?"✓ 연동했어요. 다른 기기의 기록과 합쳤어요":"✓ 연동을 시작했어요. 다른 기기에서도 같은 비밀번호로 연결해 주세요");renderSettings();
+  }catch(e){syStatus("⚠ "+((e&&e.message)||e),false);}
+}
+function syOff(){if(!confirm("이 기기의 연동을 끌까요?\n기록은 이 기기에 그대로 남고, 드라이브 파일도 지우지 않아요."))return;SY.use=false;SY.k="";syKey=null;syTok=null;sySave();syStatus("");renderSettings();toast("연동을 껐어요");}
+function syncCard(){
+  const on=syOn(),cid=syCid();
+  let h='<div class="card sec" id="syncCard"><div class="chead"><h3>📱 PC · 모바일 연동</h3><span class="sp"></span><em id="syStat">'+esc(syStatusTxt||(on?"연동 켜짐":"꺼짐"))+'</em></div>';
+  if(on){
+    h+='<p class="note" style="margin-top:0">이 기기('+syDev()+')는 구글 드라이브의 <b>암호화된 연동 파일</b>과 기록을 주고받아요. 기록하거나 고치면 몇 초 뒤 자동으로 올리고, 앱을 열 때마다 다른 기기 기록을 받아와요.</p>'+
+      '<div class="bkgrid"><button class="btn primary" data-act="syNow">🔄 지금 동기화</button><button class="btn danger" data-act="syOff">이 기기 연동 끄기</button></div>';
+  }else{
+    h+='<p class="note" style="margin-top:0">구글 드라이브에 파일을 <b>하나</b> 만들어 PC와 휴대폰이 기록을 나눠요. 이 기기에서 <b>비밀번호로 잠근 뒤</b> 올려서 구글을 포함해 누구도 내용을 읽을 수 없어요.</p>'+
+      (cid?'<p class="note">구글 연결은 Life OS에서 쓰던 설정을 그대로 써요.</p>':'<div class="fgrid"><label>구글 클라이언트 ID (Life OS 동기화에 쓰는 것과 같은 값)<input class="inp" id="syCid" placeholder="xxxx.apps.googleusercontent.com"></label></div>')+
+      '<div class="fgrid" style="margin-top:8px"><label>연동 비밀번호 (6자 이상)<input class="inp" type="password" id="syPass" autocomplete="new-password"></label><label>비밀번호 확인 (첫 기기만)<input class="inp" type="password" id="syPass2" autocomplete="new-password"></label></div>'+
+      '<button class="btn primary" style="width:100%;margin-top:8px" data-act="syConnect">☁️ 구글 드라이브로 연동 시작</button>'+
+      '<p class="note">⚠ 비밀번호는 어디에도 저장되지 않아 <b>잊으면 연동 파일을 열 수 없어요</b>(각 기기의 기록은 그대로 남아요). 두 번째 기기에서는 같은 비밀번호만 넣으면 돼요.</p>';
+  }
+  return h+'</div>';
+}
+Object.assign(ACT,{syConnect(){syConnect();},syNow(){sySync(true);},syOff(){syOff();}});
+</script>
+<script>
+"use strict";
 /* ====================== 시작 ====================== */
 S=load();
 const autoN=genRules()+genFixed();
@@ -1894,9 +2060,12 @@ F.add=newDraft();drawForm("add");
 document.getElementById("themeBtn").textContent=document.documentElement.getAttribute("data-theme")==="dark"?"☀️":"🌙";
 setTab(S.tab||"home");renderAll();
 if(autoN)toast("🔁 반복 지출 "+autoN+"건을 자동 등록했어요");
+syStatus(syOn()?"연결 확인 중…":"");
+/* 휴대폰에서 팝업이 막히지 않도록 구글 로그인 스크립트를 미리 불러둬요 */
+if(syCid())loadGsi().then(()=>{if(syOn())sySync(false);}).catch(()=>{});
 let lastDay=today();
 setInterval(()=>{if(today()!==lastDay){lastDay=today();const n=genRules()+genFixed();renderAll();if(n)toast("🔁 반복 지출 "+n+"건을 자동 등록했어요");}},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){const keep=S.tab;S=load();S.tab=keep;const n=genRules()+genFixed();renderAll();if(n)toast("🔁 반복 지출 "+n+"건을 자동 등록했어요");}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){const keep=S.tab;S=load();S.tab=keep;const n=genRules()+genFixed();renderAll();if(n)toast("🔁 반복 지출 "+n+"건을 자동 등록했어요");if(syOn())sySync(false);}});
 </script>
 </body>
 </html>
