@@ -584,6 +584,12 @@ body.v3 .btn{border-color:var(--line)}
 .cf3 .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .cf3 .t b{font-size:16px;font-variant-numeric:tabular-nums}
 .cf3 .d{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.55}
+.pay3 .chk{width:24px;height:24px;border-radius:50%;border:2px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;color:var(--card);position:relative;overflow:hidden}
+.pay3.done .chk{background:var(--ink);border-color:var(--ink)}
+html[data-theme=dark] .pay3.done .chk{background:var(--blue);border-color:var(--blue)}
+.pay3.part .chk{border-color:var(--ink-2)}.pay3.part .chk i{position:absolute;left:0;right:0;bottom:0;height:50%;background:var(--ink-2)}
+.pay3.done .rt,.pay3.done .ra{color:var(--muted)}
+.pay3.late .chk{border-color:var(--danger)}
 .goal3 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;margin-top:14px}
 .goal3 .grid span{display:block;font-size:12px;color:var(--muted)}
 .goal3 .grid b{font-size:16px;font-variant-numeric:tabular-nums}
@@ -1734,17 +1740,17 @@ function genFixed(){
 function nextPayday(){const t=pd(today()),pdD=S.startDay;let d=new Date(t.getFullYear(),t.getMonth(),pdD);if(d<=t)d=new Date(t.getFullYear(),t.getMonth()+1,pdD);return ds(d);}
 function cashflow(){
   const a=S.fin.account,t=today(),np=nextPayday();
-  const sch=credits().map(c=>cardSchedule(c,ymOf(a.at?a.at.slice(0,10):t),ymAdd(ymOf(t),2)));
+  const sch=credits().map(c=>cardSchedule(c,ymOf(a.at?a.at.slice(0,10):t),ymAdd(ymOf(t),3)));
   const outAcc=x=>x.status!=="plan"&&(x.pay==="check"||x.pay==="transfer")&&x.cat!=="xfer.cardbill";
   let est=null;
   if(a.at){
     const since=a.at;
     const out=sum(S.items.filter(x=>x.at>since&&x.at.slice(0,10)<=t&&outAcc(x)));
-    let billed=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(o.date>since.slice(0,10)&&o.date<=t)billed+=o.paid;}));
+    let billed=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(paidIn(o,since,t))billed+=o.paid;}));
     let inc=0;for(let d=addD(since.slice(0,10),1);d<=t;d=addD(d,1)){if(pd(d).getDate()===S.startDay){inc+=incomeAt(ymOf(d))+bonusAt(ymOf(d));}}
     est=a.bal-out-billed+inc;
   }
-  let cardOne=0,cardInst=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(o.date>t&&o.date<np&&o.amt&&o.status!=="결제 완료"){cardInst+=Math.min(o.instP,o.amt);cardOne+=o.amt-Math.min(o.instP,o.amt);}}));
+  let cardOne=0,cardInst=0;sch.forEach(s=>Object.values(s).forEach(o=>{const rest=o.amt-(o.bill&&o.bill.paid?o.paid:0);if(o.date>t&&o.date<np&&rest>0){const ins=Math.min(o.instP,rest);cardInst+=ins;cardOne+=rest-ins;}}));
   /* 다음 급여일 전까지 빠져나갈 고정비·대출 (아직 기록 전) */
   const fixedList=[];
   for(let d=addD(t,1);d<np;d=addD(d,1)){
@@ -2186,6 +2192,11 @@ function billParts(x){
 function allParts(){return S.items.filter(x=>x.pay==="credit"&&x.status!=="plan"&&!x.inBase&&flowOf(x)!=="exclude").flatMap(billParts).filter(p=>!p.payoff);}
 function hasBase(c){return c.bal!=null&&!!c.balAt;}
 function isBaseItem(x,c){return hasBase(c)&&(x.inBase||x.at<c.balAt);}
+/* 직접 결제 완료로 체크한 청구는 실제로 낸 날, 아니면 결제일 */
+function paidDay(o){return o.bill&&o.bill.paid&&o.bill.paidAt?o.bill.paidAt.slice(0,10):o.date;}
+/* since(기준 시각) 이후 ~ until(날짜)까지 낸 결제인지: 직접 체크한 건 시각까지 비교 */
+function paidIn(o,since,until){const d=paidDay(o);if(d>until)return false;
+  if(o.bill&&o.bill.paid&&o.bill.paidAt&&o.bill.paidAt.length>10&&since.length>10)return o.bill.paidAt.slice(0,16)>since.slice(0,16);return d>since.slice(0,10);}
 function billOf(c,ym){return S.bills.find(b=>b.card===c.id&&b.ym===ym)||null;}
 /* 카드 한 장의 월별 청구 일정 */
 function cardSchedule(c,fromYm,toYm){
@@ -2213,7 +2224,7 @@ function cardSchedule(c,fromYm,toYm){
     const instP=((newBy[ym]||[]).concat(after?(baseBy[ym]||[]):[])).filter(p=>p.of>1).reduce((s,p)=>s+p.amt,0);
     /* 결제 상태: 직접 체크 > 자동이체 가정(결제일 지남) */
     let paid=0,status;
-    if(b&&b.paid){paid=b.paidAmt!=null?b.paidAmt:(amt||0);status="결제 완료";}
+    if(b&&b.paid){paid=b.paidAmt!=null?b.paidAmt:(amt||0);status=paid<(amt||0)?"일부 결제":"결제 완료";}
     else if(date<=t){if(b&&b.unpaid){status="미결제";}else if(c.autoPay!==false&&amt){paid=amt;status="자동 결제";}else status=amt?"미결제":"-";}
     else status=date<=addD(t,7)?"결제 예정":"예정";
     if(ym>=fromYm)out[ym]={ym,date,amt,kind,newP:nP,baseUse,instP,plan:S_(planBy[ym]),paid,status,bill:b};
@@ -2226,8 +2237,8 @@ function cardDebt(c,atDay){
   const items=S.items.filter(x=>x.pay==="credit"&&x.card===c.id&&x.status!=="plan"&&flowOf(x)!=="exclude"&&(hasBase(c)||!x.inBase));
   if(hasBase(c)){
     const charges=items.filter(x=>!isBaseItem(x,c)&&x.at.slice(0,10)<=atDay).reduce((s,x)=>s+net(x)+feeOf(x),0);
-    const sch=cardSchedule(c,ymOf(c.balAt),ymOf(atDay));
-    const pays=Object.values(sch).filter(o=>o.date>c.balAt.slice(0,10)&&o.date<=atDay).reduce((s,o)=>s+o.paid,0);
+    const sch=cardSchedule(c,ymOf(c.balAt),ymAdd(ymOf(atDay),3));
+    const pays=Object.values(sch).filter(o=>paidIn(o,c.balAt,atDay)).reduce((s,o)=>s+o.paid,0);
     const payoffs=items.filter(x=>x.payoff&&x.payoff>c.balAt.slice(0,10)&&x.payoff<=atDay).reduce((s,x)=>s+billParts(x).filter(p=>p.payoff).reduce((a,p)=>a+p.amt,0),0);
     return Math.max(0,c.bal+charges-pays-payoffs);
   }
@@ -2274,7 +2285,7 @@ function cashPlan(n){
   n=n||12;const f=S.fin,t=today(),np=nextPay({payDay:S.startDay},t),mode=finMode();
   const cf=cashflow();let cash=cf.est!=null?cf.est:null;
   const rows=[];const sch=credits().map(c=>({c,s:cardSchedule(c,ymOf(t),ymAdd(ymOf(t),n+1))}));
-  const billsIn=(a,b)=>{let s=0;sch.forEach(o=>Object.values(o.s).forEach(x=>{if(x.date>=a&&x.date<b&&x.amt&&x.status!=="결제 완료"&&x.status!=="자동 결제")s+=x.amt;}));return s;};
+  const billsIn=(a,b)=>{let s=0;sch.forEach(o=>Object.values(o.s).forEach(x=>{if(x.date>=a&&x.date<b&&x.amt&&x.status!=="결제 완료"&&x.status!=="자동 결제")s+=Math.max(0,x.amt-(x.bill&&x.bill.paid?x.paid:0));}));return s;};
   const r0=rangeAt(0,"period");
   /* ① 지금 ~ 첫 급여일 전 */
   if(cash!=null){
@@ -2289,9 +2300,11 @@ function cashPlan(n){
     const P=addMonths(np,k,S.startDay),Q=addMonths(np,k+1,S.startDay),ym=ymOf(P);
     const income=incomeAt(ym)+bonusAt(ym);
     const cards=billsIn(P,Q);
-    let loans=0;S.fin.loans.forEach(l=>{const a=loanAt(l,ym);loans+=a.p+a.i;});
+    /* 체크리스트에서 미리 낸 이번 달 몫은 이미 보유 현금에서 빠졌으니 다시 빼지 않아요 */
+    const pre=ids=>S.items.filter(x=>ids.includes(x.id)&&x.status!=="plan"&&x.at.slice(0,10)<=t&&x.at.slice(0,10)<P).reduce((a,x)=>a+net(x),0);
+    let loans=0;S.fin.loans.forEach(l=>{const a=loanAt(l,ym);loans+=Math.max(0,a.p+a.i-pre(["g_loanp_"+l.id+"_"+ym,"g_loani_"+l.id+"_"+ym]));});
     if(mode==="loan")loans+=f.loanExtra||0;
-    let fixed=0,family=0;fixedItemsAt(ym).forEach(x=>{if(x.pay==="credit")return;if(x.type==="family")family+=x.amt;else fixed+=x.amt;});
+    let fixed=0,family=0;fixedItemsAt(ym).forEach(x=>{if(x.pay==="credit")return;const v=Math.max(0,x.amt-pre(["g_fix_"+x.id+"_"+ym]));if(x.type==="family")family+=v;else fixed+=v;});
     const living=mode==="card"?minLiving():Math.max(0,freeAt(ym));
     const save=mode==="card"?0:saveAt(ym)+fundBudget();
     const fund=mode==="card"?fundBudget():0;
@@ -2578,10 +2591,11 @@ function homeHtml(){
   const risk=oneRisk();if(risk)h+='<div class="alert3">'+ic("alert",18)+'<div>'+risk+'</div></div>';
   h+='<button class="cta" data-act="openAdd">'+ic("plus",20)+'지출 기록하기</button>';
   h+=goalBlk();
-  const no=nextObligation();
+  const no=nextObligation(),pr=payHomeRow();
+  if(!no&&pr)h+='<div class="blk">'+pr+'</div>';
   if(no){const cf=cashflow();
-    h+='<div class="blk"><h2>다음 결제<span class="sp"></span><button class="lk" data-tab="fin">재정'+ic("chevR",14)+'</button></h2>'+
-      '<div class="kv" style="padding-top:0"><span>'+md(no.date)+' ('+WD[wdIdx(no.date)]+')<small>'+esc(no.items.map(o=>o.name).join(", "))+'</small></span><b class="mid3">'+won(no.total)+'원</b></div>'+
+    h+='<div class="blk"><h2>다음 결제<span class="sp"></span><button class="lk" data-tab="fin">재정'+ic("chevR",14)+'</button></h2>'+pr+
+      '<div class="kv"'+(pr?'':' style="padding-top:0"')+'><span>'+md(no.date)+' ('+WD[wdIdx(no.date)]+')<small>'+esc(no.items.map(o=>o.name).join(", "))+'</small></span><b class="mid3">'+won(no.total)+'원</b></div>'+
       (cf.est!=null?K("지금 보유 현금",won(cf.est)+"원",cf.est<no.total&&no.date<nextPay({payDay:S.startDay},today())?"neg":""):'')+'</div>';}
   const rec=S.items.filter(x=>x.status!=="plan").slice().sort((a,b)=>a.at<b.at?1:-1).slice(0,4);
   h+='<div class="blk"><h2>최근 소비<span class="sp"></span><button class="lk" data-tab="spend">전체'+ic("chevR",14)+'</button></h2>'+
@@ -2652,7 +2666,7 @@ function finHtml(){
       S.fin.loans.forEach(l=>{const d=day(l.day);if(d>=t&&d<=np&&!l.done.includes(ym)){const a=loanAt(l,ym);s+=a.p+a.i;}});
       fixedItemsAt(ym).forEach(x=>{const d=day(x.day);if(x.pay!=="credit"&&d>=t&&d<=np&&!x.done.includes(ym))s+=x.amt;});}return s;})();
   const after=known&&finOn()&&cp.rows[1]?cp.rows[1].payday:(known?cp.rows[0].end:null);
-  let h='<div class="blk">'+
+  let h=payBlk()+'<div class="blk">'+
     K("보유 현금",cf.est!=null?won(cf.est)+"원":'<span class="lbl3">입력하기</span>',"",cf.est==null?"":"", cf.est==null?' data-act="openSet" data-v="income"':"")+
     K("카드 부채",won(debt)+"원",debt?"":"")+
     K("대출 잔액",won(loan)+"원")+
@@ -2754,6 +2768,7 @@ function refreshSheet(){if(!SHEET)return;const b=document.getElementById("sheetB
   /* 다시 그려도 펼쳐 둔 항목과 입력 위치를 그대로 */
   const openIdx=[...b.querySelectorAll("details")].map(d=>d.open);const ae=document.activeElement,sel=ae&&ae.dataset&&ae.dataset.s;
   const after=()=>{[...b.querySelectorAll("details")].forEach((d,i)=>{if(openIdx[i])d.open=true;});if(sel){const n=b.querySelector('[data-s="'+sel+'"]');if(n)try{n.focus();}catch(e){}}};
+  if(SHEET.kind==="pay"){paySheet(SHEET.arg);return;}
   if(SHEET.kind==="set"){const y=b.parentElement.scrollTop;b.innerHTML=settingsHtml([]);after();b.parentElement.scrollTop=y;}
   else if(SHEET.kind==="card"){const c=cardOf(SHEET.arg);if(!c){closeSheet();return;}const y=b.parentElement.scrollTop;b.innerHTML=cardSheetHtml(c);after();b.parentElement.scrollTop=y;}}
 function openAdd(){F.add=newDraft();openSheet("add","지출 기록",'<div id="addForm"></div>');drawForm("add");setTimeout(()=>{const a=document.getElementById("addAmt");if(a)a.focus();},120);}
@@ -2922,6 +2937,120 @@ const __toast=toast;toast=function(m,u){__toast(String(m).replace(/^[^가-힣A-Z
 document.getElementById("ov").addEventListener("click",e=>{if(e.target.id==="ov")closeSheet();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&SHEET)closeSheet();});
 document.addEventListener("toggle",e=>{const d=e.target;if(d&&d.classList&&d.classList.contains("adv3")&&d.dataset.k&&F[d.dataset.k])F[d.dataset.k].adv=d.open;},true);
+</script>
+<script>
+"use strict";
+/* =====================================================================
+   월별 납부 체크리스트 (생활비 기간 = 급여일 ~ 다음 급여일 전날)
+   새 저장소를 만들지 않고 기존 데이터를 그대로 써요.
+   · 카드대금  → 청구 캘린더의 '결제 완료'(bills.paid / paidAmt / paidAt)
+   · 대출·고정비 → 납부일 자동 기록과 같은 지출 기록(src = loanp:/loani:/fix:)
+   그래서 카드 상세의 [결제함], 자동 기록, 체크리스트 중 어디서 처리해도 한 번만 반영돼요.
+   ===================================================================== */
+let PAYOFF=null,PAYDONE=false;
+/* 이번 기간에 남은 납부가 없고 다음 급여일이 2주 안이면, 다음 기간 체크리스트를 기본으로 보여줘요 */
+function payDefOff(){const s=paySummary(0);if(s.left)return 0;const n=payRange(1);return diffD(today(),n.start)<=14?1:0;}
+function payOff(){if(PAYOFF==null)PAYOFF=payDefOff();return PAYOFF;}
+function payRange(off){const r=rangeFor("period",off);return {start:r.start,end:r.end,ym:ymOf(r.start)};}
+function dayIn(day,r){const y=+r.start.slice(0,4),m=+r.start.slice(5,7)-1;let d=ds(new Date(y,m,Math.min(day,dim(y,m))));
+  if(d<r.start){const n=new Date(y,m+1,1);d=ds(new Date(n.getFullYear(),n.getMonth(),Math.min(day,dim(n.getFullYear(),n.getMonth()))));}return d;}
+function linkedRecs(kind,id,r,due){
+  /* 기간 안 기록 + 이 달 몫으로 미리 낸 기록(아이디에 달이 들어 있어요) */
+  const ym=ymOf(due),inP=x=>x.status!=="plan"&&(inR(x,r.start,r.end)||x.id.endsWith("_"+id+"_"+ym));
+  if(kind==="loan")return S.items.filter(x=>inP(x)&&(x.src==="loanp:"+id||x.src==="loani:"+id||((x.cat==="fixed.loanp"||x.cat==="fixed.loani")&&x.loan===id)));
+  const f=S.fin.fixed.find(o=>o.id===id);
+  const own=S.items.filter(x=>inP(x)&&x.src==="fix:"+id);if(own.length||!f)return own;
+  /* 직접 적어 둔 같은 지출(같은 분류·금액, 납부일 ±5일)이 있으면 그걸 납부로 봐요 */
+  return S.items.filter(x=>x.status!=="plan"&&x.cat===f.cat&&x.amt===f.amt&&!/^(fix|loan)/.test(x.src)&&Math.abs(diffD(x.at.slice(0,10),due))<=5).slice(0,1);
+}
+function payList(off){
+  const r=payRange(off||0),t=today(),out=[];
+  credits().forEach(c=>{for(let m=ymOf(r.start);m<=ymOf(r.end);m=ymAdd(m,1)){const o=cardSchedule(c,m,m)[m];if(!o||o.date<r.start||o.date>r.end)continue;
+    const due=o.amt||0;if(!due&&!(o.bill&&o.bill.paid))continue;
+    const explicit=!!(o.bill&&o.bill.paid),auto=o.status==="자동 결제";
+    out.push({kind:"card",key:"card|"+c.id+"|"+m,id:c.id,ym:m,name:c.name+" 카드대금",sub:o.kind==="확정"?"확정 청구":"추정 청구",date:o.date,due:due,
+      paid:explicit?o.paid:(auto?due:0),paidAt:explicit?o.bill.paidAt.slice(0,10):(auto?o.date:""),auto:auto&&!explicit});}});
+  S.fin.loans.forEach(l=>{const date=dayIn(l.day,r),m=ymOf(date),a=loanAt(l,m),recs=linkedRecs("loan",l.id,r,date);
+    const paid=sum(recs);const due=Math.max(a.p+a.i,0);if(!due&&!paid)return;
+    out.push({kind:"loan",key:"loan|"+l.id+"|"+m,id:l.id,ym:m,name:l.name+" 원리금",sub:"원금 "+kw(a.p)+" · 이자 "+kw(a.i),date:date,due:due,interest:a.i,paid:paid,
+      paidAt:recs.length?recs.map(x=>x.at.slice(0,10)).sort().pop():"",auto:false});});
+  const ymsIn=[...new Set([ymOf(r.start),ymOf(r.end)])];
+  S.fin.fixed.forEach(x=>{if(x.pay==="credit")return;const date=dayIn(x.day,r),m=ymOf(date);if(!(x.from<=m&&(!x.until||x.until>=m)))return;
+    const recs=linkedRecs("fix",x.id,r,date);
+    out.push({kind:"fix",key:"fix|"+x.id+"|"+m,id:x.id,ym:m,name:x.name,sub:FIXT[x.type]?FIXT[x.type].n:"고정비",date:date,due:x.amt,paid:sum(recs),paidAt:recs.length?recs[0].at.slice(0,10):""});});
+  out.forEach(o=>{o.rest=Math.max(0,o.due-o.paid);o.state=o.due&&o.paid>=o.due?"done":o.paid>0?"part":o.date<t?"late":"todo";});
+  return {r,items:out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.name<b.name?-1:1)};
+}
+function paySummary(off){const L=payList(off),tot=L.items.reduce((s,o)=>s+o.due,0),paid=L.items.reduce((s,o)=>s+Math.min(o.paid,o.due),0);
+  return {L,tot,paid,rest:Math.max(0,tot-paid),pct:tot?paid/tot*100:0,left:L.items.filter(o=>o.state!=="done").length,late:L.items.filter(o=>o.state==="late"||(o.state==="part"&&o.date<today())).length};}
+
+/* ---------- 화면 ---------- */
+function payBlk(){
+  const s=paySummary(payOff()),r=s.L.r;
+  let h='<div class="blk"><h2>납부 체크리스트<span class="sp"></span><button class="lk" data-act="payNav" data-v="-1" aria-label="이전 달">'+ic("chevL",16)+'</button><span class="lbl3">'+md(r.start)+'–'+md(r.end)+'</span><button class="lk" data-act="payNav" data-v="1" aria-label="다음 달">'+ic("chevR",16)+'</button></h2>';
+  if(!s.L.items.length)return h+'<div class="note3" style="margin:0">이 기간에 등록된 납부 예정 항목이 없어요. 카드·대출·고정비는 설정에서 추가해요.</div></div>';
+  h+='<div class="goal3"><div class="grid" style="margin-top:0;grid-template-columns:repeat(3,minmax(0,1fr))"><div><span>총 납부 예정</span><b>'+kw(s.tot)+'</b></div><div><span>완료</span><b>'+kw(s.paid)+'</b></div><div><span>남음</span><b class="'+(s.late?"neg":"")+'">'+kw(s.rest)+'</b></div></div></div>'+
+    '<div class="bar3"><i style="width:'+s.pct+'%"></i></div><div class="cap3"><span>'+Math.round(s.pct)+'% 완료</span><span>'+(s.left?s.left+'건 남음':'모두 납부했어요')+(s.late?' · 지난 미납 '+s.late+'건':'')+'</span></div>';
+  const done=s.L.items.filter(o=>o.state==="done"),open=s.L.items.filter(o=>o.state!=="done");
+  const show=PAYDONE||!open.length?s.L.items:open;
+  h+=show.map(o=>{const late=o.state==="late"||(o.state==="part"&&o.date<today());
+    const meta=md(o.date)+' ('+WD[wdIdx(o.date)]+')'+(o.state==="done"?' · '+(o.auto?'자동이체':md(o.paidAt)+' 납부'):o.state==="part"?' · 일부 '+kw(o.paid)+' 납부, '+kw(o.rest)+' 남음':late?' · 납부일 지남':' · '+o.sub);
+    return '<button class="row3 pay3 '+(o.state)+(late?' late':'')+'" data-act="payOpen" data-v="'+esc(o.key)+'">'+
+      '<span class="chk">'+(o.state==="done"?'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>':o.state==="part"?'<i></i>':'')+'</span>'+
+      '<span class="rm"><div class="rt">'+esc(o.name)+'</div><div class="rs'+(late?' neg':'')+'">'+esc(meta)+'</div></span><span class="ra'+(late?' neg':'')+'">'+won(o.due)+'원</span></button>';}).join("");
+  if(done.length&&open.length)h+='<div class="mini3"><button data-act="payDone">'+(PAYDONE?'완료한 항목 접기':'완료한 항목 '+done.length+'건 보기')+'</button></div>';
+  return h+'</div>';
+}
+function payHomeRow(){
+  const off=payDefOff(),s=paySummary(off);if(!s.L.items.length)return "";
+  return '<div class="kv tap" data-tab="fin" style="padding-top:0"><span>'+(off?md(s.L.r.start)+'부터 ':'이번 달 ')+'남은 납부<small>'+(s.left?s.left+'건'+(s.late?' · 미납 '+s.late+'건':''):'모두 납부 완료')+'</small></span><b class="'+(s.late?"neg":"")+'">'+won(s.rest)+'원</b></div>';
+}
+function payFind(key){const [kind,id,ym]=key.split("|");for(let off=payOff()-1;off<=payOff()+1;off++){const o=payList(off).items.find(x=>x.key===key);if(o)return Object.assign(o,{off});}return null;}
+function paySheet(key){
+  const o=payFind(key);if(!o)return;
+  const amt=o.state==="done"?o.paid:(o.paid?o.paid+o.rest:o.due);
+  openSheet("pay",o.name,'<div class="lbl3">'+md(o.date)+' 납부 예정 · '+esc(o.sub)+'</div><div class="big3">'+won(o.due)+'<small>원</small></div>'+
+    (o.paid?'<div class="sub3">지금까지 <b>'+won(o.paid)+'원</b> 납부'+(o.auto?' (자동이체로 처리)':'')+'</div>':'')+
+    '<div class="fl3">실제 납부금액</div><div class="amt3" style="margin-bottom:0"><input id="payAmt" inputmode="numeric" value="'+won(amt)+'" aria-label="납부금액"><span>원</span></div>'+
+    '<div class="fl3">납부일</div><input class="in3" style="margin-top:0" type="date" id="payDate" value="'+esc(o.paidAt||today())+'">'+
+    (o.kind==="loan"&&o.interest?'<p class="note3">이자 '+won(o.interest)+'원을 먼저 채우고, 나머지만 원금 잔액에서 빼요.</p>':'')+
+    (o.kind==="card"?'<p class="note3">납부하면 카드 미결제 잔액과 보유 현금에서 빠져요. 카드대금은 소비 기록에 다시 넣지 않아요.</p>':'<p class="note3">납부하면 보유 현금에서 빠지고, 지출 기록(고정비)으로 한 번만 남아요.</p>')+
+    '<button class="save3" data-act="paySave" data-v="'+esc(key)+'">'+(o.paid?"납부 내용 저장":"납부 완료")+'</button>'+
+    (o.paid||o.auto?'<div class="mini3" style="justify-content:center"><button class="danger" data-act="payUndo" data-v="'+esc(key)+'">체크 취소</button></div>':''),key);
+  setTimeout(()=>{const a=document.getElementById("payAmt");if(a){a.addEventListener("input",()=>{const v=+a.value.replace(/[^\d]/g,"")||0;a.value=v?won(v):"";});}},0);
+}
+/* ---------- 저장 · 취소 ---------- */
+function dropRecs(arr){const now=Date.now();arr.forEach(x=>{const i=S.items.indexOf(x);if(i>=0){S.items.splice(i,1);S.del[x.id]=now;}});}
+function mkRec(id,date,amt,cat,memo,src,loan){
+  if(!(amt>0))return;delete S.del[id];
+  const it=cleanItem({id:id,u:Date.now(),at:date+"T"+(date===today()?new Date().toTimeString().slice(0,5):"09:00"),amt:amt,cat:cat,pay:"transfer",nature:"need",rep:"repeat",memo:memo,src:src,loan:loan||""},S);if(it)S.items.push(it);
+}
+function paySave(key){
+  const o=payFind(key);if(!o)return;const r=payRange(o.off);
+  const amt=+String((document.getElementById("payAmt")||{}).value||"").replace(/[^\d]/g,"")||0;
+  const date=isD((document.getElementById("payDate")||{}).value)?document.getElementById("payDate").value:today();
+  if(o.kind==="card"){const c=cardOf(o.id);const b=upsertBill(c,o.ym);b.paid=amt>0;b.paidAmt=amt;b.paidAt=date+"T"+(date===today()?new Date().toTimeString().slice(0,5):"12:00");b.unpaid=amt===0;}
+  else if(o.kind==="loan"){const l=S.fin.loans.find(x=>x.id===o.id);if(!l)return;
+    dropRecs(linkedRecs("loan",l.id,r,o.date));
+    const i=Math.min(amt,o.interest||0),p=amt-i;   /* 이자는 원금 잔액에서 빼지 않아요 */
+    mkRec("g_loani_"+l.id+"_"+o.ym,date,i,"fixed.loani",l.name+" 이자","loani:"+l.id,l.id);
+    mkRec("g_loanp_"+l.id+"_"+o.ym,date,p,"fixed.loanp",l.name+" 원금","loanp:"+l.id,l.id);
+    if(!l.done.includes(o.ym))l.done.push(o.ym);l.idone=l.idone||[];if(!l.idone.includes(o.ym))l.idone.push(o.ym);}
+  else{const x=S.fin.fixed.find(f=>f.id===o.id);if(!x)return;
+    dropRecs(linkedRecs("fix",x.id,r,o.date));mkRec("g_fix_"+x.id+"_"+o.ym,date,amt,x.cat,x.name,"fix:"+x.id,"");
+    if(!x.done.includes(o.ym))x.done.push(o.ym);}
+  save();closeSheet();renderAll();toast(amt>=o.due?o.name+" 납부 완료":amt>0?o.name+" 일부 납부 · "+won(o.due-amt)+"원 남음":o.name+" 미납으로 표시했어요");
+}
+function payUndo(key){
+  const o=payFind(key);if(!o)return;const r=payRange(o.off),t=today();
+  if(o.kind==="card"){const c=cardOf(o.id);const b=upsertBill(c,o.ym);b.paid=false;b.paidAmt=null;b.paidAt="";b.unpaid=o.date<=t;}
+  else if(o.kind==="loan"){const l=S.fin.loans.find(x=>x.id===o.id);if(!l)return;dropRecs(linkedRecs("loan",l.id,r,o.date));
+    /* 납부일이 아직이면 자동 기록이 다시 생길 수 있게, 지났으면 미납으로 남겨요 */
+    if(o.date>t){l.done=l.done.filter(m=>m!==o.ym);l.idone=(l.idone||[]).filter(m=>m!==o.ym);}}
+  else{const x=S.fin.fixed.find(f=>f.id===o.id);if(!x)return;dropRecs(linkedRecs("fix",x.id,r,o.date));if(o.date>t)x.done=x.done.filter(m=>m!==o.ym);}
+  save();closeSheet();renderAll();toast(o.name+" 체크를 취소했어요");
+}
+Object.assign(ACT,{payOpen(el){paySheet(el.dataset.v);},paySave(el){paySave(el.dataset.v);},payUndo(el){payUndo(el.dataset.v);},payNav(el){PAYOFF=payOff()+(+el.dataset.v);renderPage();},payDone(){PAYDONE=!PAYDONE;renderPage();}});
 </script>
 <script>
 "use strict";
