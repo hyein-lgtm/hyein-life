@@ -412,6 +412,12 @@ select.inp{appearance:auto}
 .mchips button.on{background:var(--ink);border-color:var(--ink);color:var(--card)}
 .migr{background:var(--blue-xl);border:1px solid var(--line-hover);border-radius:13px;padding:11px 13px;font-size:12.5px;line-height:1.7;margin-top:12px}
 .lock.warn{background:#ffd36b;color:#2d2245}
+.cftab{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cftab th{font-size:11px;color:var(--muted);font-weight:700;text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+.cftab td{text-align:right;padding:7px 8px;border-bottom:1px dashed var(--line)}
+.cftab th:first-child,.cftab td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+.cftab tr.neg td{color:var(--bad-fg);background:var(--bad-bg)}
+.li .rrow{flex-wrap:wrap;row-gap:4px}.li .rrow>span{white-space:normal}.li .rrow>b{margin-left:auto}
 .bnav{display:none}
 @media(max-width:900px){
   .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -569,7 +575,7 @@ function blank(){return {v:2,items:[],cats:defCats(),buckets:JSON.parse(JSON.str
   goal:{year:2030},fin:null,
   fundBase:{},carry:true,dayMode:"auto",dayManual:30000,high:100000,
   startDay:10,practiceStart:DEF_PRACTICE,officialStart:DEF_OFFICIAL,
-  mode:"period",tab:"home",rp:"month",trend:"day",migratedAt:"",migratedFrom:0,mt:0,del:{}};}
+  mode:"period",tab:"home",rp:"month",trend:"day",migratedAt:"",migratedFrom:0,mt:0,del:{},bills:[]};}
 
 /* ---------- 정리(검증) ---------- */
 const isD=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||""));
@@ -587,7 +593,10 @@ function cleanItem(x,st){
     inst:pay==="credit"?Math.min(36,Math.max(1,Math.round(+x.inst||1))):1,
     nature:NATURE[x.nature]?x.nature:"plan",rep:REP[x.rep]?x.rep:"once",
     memo:String(x.memo||"").slice(0,80),refund:refund,refundAt:refund&&isD(x.refundAt)?x.refundAt:(refund?at.slice(0,10):""),
-    loan:String(x.loan||""),src:String(x.src||"manual").slice(0,40),mig:!!x.mig,u:+x.u||0};
+    loan:String(x.loan||""),src:String(x.src||"manual").slice(0,40),mig:!!x.mig,u:+x.u||0,
+    status:x.status==="plan"?"plan":"done",free:x.free!==false,fee:x.free===false?posInt(x.fee,0):0,
+    firstBill:/^\d{4}-\d{2}$/.test(String(x.firstBill||""))?x.firstBill:"",instPaid:Math.max(0,Math.min(36,posInt(x.instPaid,0))),
+    inBase:!!x.inBase,payoff:isD(x.payoff)?x.payoff:""};
 }
 function norm(d){
   const s=blank();if(!d||typeof d!=="object")return s;
@@ -600,7 +609,11 @@ function norm(d){
   if(Array.isArray(d.buckets))s.buckets=d.buckets.filter(b=>b&&b.id).map(b=>({id:String(b.id),name:String(b.name||"예산").slice(0,20),amt:posInt(b.amt,0),
     majors:(Array.isArray(b.majors)?b.majors:[]).map(String),fund:!!b.fund,reserve:!!b.reserve}));
   if(Array.isArray(d.cards))s.cards=d.cards.filter(c=>c&&c.id).map(c=>({id:String(c.id),name:String(c.name||"카드").slice(0,20),kind:c.kind==="check"?"check":"credit",
-    payDay:Math.min(28,Math.max(0,posInt(c.payDay,14))),cutDay:Math.min(31,Math.max(0,posInt(c.cutDay,0)))}));
+    payDay:Math.min(28,Math.max(0,posInt(c.payDay,14))),cutDay:Math.min(31,Math.max(0,posInt(c.cutDay,0))),
+    limit:posInt(c.limit,0),bal:(c.bal===null||c.bal===undefined||c.bal==="")?null:posInt(c.bal,0),
+    balAt:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(c.balAt||""))?c.balAt:"",autoPay:c.autoPay!==false}));
+  s.bills=(Array.isArray(d.bills)?d.bills:[]).filter(b=>b&&b.card&&/^\d{4}-\d{2}$/.test(b.ym)).map(b=>({id:String(b.id||("b_"+b.card+"_"+b.ym)),card:String(b.card),ym:b.ym,
+    amt:(b.amt===null||b.amt===undefined||b.amt==="")?null:posInt(b.amt,0),paid:!!b.paid,paidAmt:(b.paidAmt==null)?null:posInt(b.paidAmt,0),paidAt:String(b.paidAt||""),unpaid:!!b.unpaid,u:+b.u||0}));
   ["templates","rules"].forEach(k=>{if(Array.isArray(d[k]))s[k]=d[k].filter(t=>t&&t.id);});
   s.rules=s.rules.map(r=>Object.assign({on:true,done:[]},r,{day:Math.min(31,Math.max(1,posInt(r.day,1))),done:Array.isArray(r.done)?r.done:[]}));
   s.goal={year:(d.goal&&posInt(d.goal.year,2030))||2030};
@@ -725,7 +738,7 @@ function rangeName(r){
 function rangeSpan(r){return md(r.start)+" – "+md(r.end)+" · "+(diffD(r.start,r.end)+1)+"일";}
 function isPr(x){return x.at.slice(0,10)<S.officialStart;}
 let POOL="off";
-function pool(){return S.items.filter(x=>POOL==="pr"?isPr(x):!isPr(x));}
+function pool(){return S.items.filter(x=>x.status!=="plan"&&(POOL==="pr"?isPr(x):!isPr(x)));}
 function inR(x,a,b){const d=x.at.slice(0,10);return d>=a&&d<=b;}
 function itemsIn(a,b,f){return pool().filter(x=>inR(x,a,b)&&(!f||f(x)));}
 function sum(a){return a.reduce((t,x)=>t+net(x),0);}
@@ -783,7 +796,7 @@ function bucketUse(r){
 /* 적립금 잔액: (정식 시작부터 지난 기간 수 × 월 적립) + 시작 잔액 − 사용액. 이월 끄면 이번 기간만 */
 function fundBalance(b,r){
   const end=r.end<today()?r.end:today();
-  const spentIn=(a,z)=>sum(S.items.filter(x=>!isPr(x)&&inR(x,a,z)&&bucketOf(majorOf(x.cat).id)===b&&flowOf(x)==="life"));
+  const spentIn=(a,z)=>sum(S.items.filter(x=>x.status!=="plan"&&!isPr(x)&&inR(x,a,z)&&bucketOf(majorOf(x.cat).id)===b&&flowOf(x)==="life"));
   if(!S.carry){return {bal:b.amt-spentIn(r.start,r.end),periods:1,used:spentIn(r.start,r.end),carried:0};}
   let n=0,q=fit(rangeFor("period",0,S.officialStart));let guard=0;
   while(q.start<=r.end&&guard<240){n++;q=fit(rangeFor("period",1,q.start));guard++;}
@@ -803,23 +816,12 @@ function billDate(card,useDay){
   return ds(new Date(by.getFullYear(),by.getMonth(),pdD));
 }
 function addMonths(s,n,day){const d=pd(s);const t=new Date(d.getFullYear(),d.getMonth()+n,1);return ds(new Date(t.getFullYear(),t.getMonth(),Math.min(day,dim(t.getFullYear(),t.getMonth()))));}
-/* 신용카드 한 건을 청구 회차로 나누기 (환불은 금액에서 빼고 남은 회차에 나눠 반영) */
-function billParts(x){
-  if(x.pay!=="credit")return [];
-  const c=cardOf(x.card)||{payDay:14,cutDay:0,id:"",name:"카드 미지정"};
-  const n=x.inst||1,first=billDate(c,x.at.slice(0,10)),tot=net(x);
-  if(tot<=0)return [];
-  const base=Math.floor(tot/n),out=[];
-  for(let i=0;i<n;i++)out.push({x:x,card:c.id,date:i?addMonths(first,i,c.payDay||14):first,amt:i===n-1?tot-base*(n-1):base,no:i+1,of:n});
-  return out;
-}
-function allParts(){return S.items.filter(x=>x.pay==="credit"&&flowOf(x)!=="exclude").flatMap(billParts);}
 </script>
 <script>
 "use strict";
 /* ====================== 등록 폼 ====================== */
 const F={add:null,edit:null};
-function newDraft(){return {amt:0,cat:"",major:"",pay:"",card:"",inst:1,nature:"",rep:"",memo:"",at:"",custom:false,loan:"",more:false,refund:0,refundAt:""};}
+function newDraft(){return {amt:0,cat:"",major:"",pay:"",card:"",inst:1,nature:"",rep:"",memo:"",at:"",custom:false,loan:"",more:false,refund:0,refundAt:"",status:"done",free:true,fee:0,firstBill:"",instPaid:0,inBase:false,payoff:""};}
 function lastOf(cat){let b=null;for(const x of S.items){if(x.cat===cat&&(!b||x.at>b.at))b=x;}return b;}
 function recentCats(n){const seen=[],arr=S.items.slice().reverse();for(const x of arr){if(!seen.includes(x.cat)&&findSub(x.cat)&&flowOf(x)!=="exclude")seen.push(x.cat);if(seen.length>=n)break;}return seen;}
 function lastPay(){const a=S.items[S.items.length-1];return a?{pay:a.pay,card:a.card}:{pay:"check",card:(S.cards.find(c=>c.kind==="check")||{}).id||""};}
@@ -846,11 +848,23 @@ function formHtml(k){
   h+='<div class="lbl"><span>결제수단</span></div><div class="seg4">'+Object.keys(PAYK).map(p=>'<button type="button" class="'+(f.pay===p?"on":"")+'" data-act="pickPay" data-k="'+k+'" data-v="'+p+'">'+PAYK[p]+'</button>').join("")+'</div>';
   if((f.pay==="credit"||f.pay==="check")&&cardsOf(f.pay).length>1)
     h+='<select class="inp" style="margin-top:6px" data-in="card" data-k="'+k+'">'+cardsOf(f.pay).map(c=>'<option value="'+c.id+'"'+(c.id===f.card?" selected":"")+'>'+esc(c.name)+'</option>').join("")+'</select>';
-  if(f.pay==="credit")h+='<div class="row2" style="margin-top:6px"><select class="inp" data-in="inst" data-k="'+k+'">'+[1,2,3,4,5,6,10,12,18,24].map(n=>'<option value="'+n+'"'+(n===f.inst?" selected":"")+'>'+(n===1?"일시불":n+"개월 할부")+'</option>').join("")+'</select>'+
-    '<div class="note" style="margin:0;align-self:center">'+(f.cat&&f.amt?billHint(f):'')+'</div></div>';
+  if(f.pay==="credit"){
+    h+='<div class="row2" style="margin-top:6px"><select class="inp" data-in="inst" data-k="'+k+'">'+[1,2,3,4,5,6,7,8,9,10,11,12,18,24,36].map(n=>'<option value="'+n+'"'+(n===f.inst?" selected":"")+'>'+(n===1?"일시불":n+"개월 할부")+'</option>').join("")+'</select>'+
+      '<div class="note" style="margin:0;align-self:center">'+(f.cat&&f.amt?billHint(f):'')+'</div></div>';
+    if(f.inst>1){
+      h+='<div class="seg2" style="margin-top:6px"><button type="button" class="'+(f.free?"on":"")+'" data-act="pickFree" data-k="'+k+'" data-v="1">무이자</button><button type="button" class="'+(!f.free?"on":"")+'" data-act="pickFree" data-k="'+k+'" data-v="0">유이자</button></div>'+
+        '<div class="row2" style="margin-top:6px">'+(f.free?'':'<label class="fld">할부 수수료 (총액)<input class="inp m" inputmode="numeric" value="'+(f.fee?won(f.fee):"")+'" data-in="fee" data-k="'+k+'"></label>')+
+        '<label class="fld">첫 청구월 (비우면 자동)<input class="inp" type="month" value="'+esc(f.firstBill)+'" data-in="firstBill" data-k="'+k+'"></label>'+
+        '<label class="fld">이미 낸 회차 (지난 구매일 때)<input class="inp m" inputmode="numeric" value="'+(f.instPaid||"")+'" placeholder="0" data-in="instPaid" data-k="'+k+'"></label></div>';
+    }
+    const cc=cardOf(f.card);
+    if(cc&&hasBase(cc)){const at=(f.custom||edit)&&f.at?f.at:nowAt();const auto=at<cc.balAt;
+      h+='<label class="fld" style="flex-direction:row;align-items:center;gap:6px;margin-top:6px"><input type="checkbox" '+(f.inBase||auto?"checked":"")+(auto?" disabled":"")+' data-in="inBase" data-k="'+k+'"> 카드 기준 잔액(또는 확정 청구)에 이미 포함된 사용분'+(auto?' <small>(기준시각 전이라 자동)</small>':'')+'</label>';}
+  }
   h+='<div class="lbl"><span>소비 성격</span></div><div class="seg3">'+
     [["need","필수","꼭 필요했던"],["plan","계획된 선택","미리 정한"],["impulse","충동","계획에 없던"]].map(a=>'<button type="button" class="'+(f.nature===a[0]?"on":"")+(a[0]==="impulse"?" imp":"")+'" data-act="pickNat" data-k="'+k+'" data-v="'+a[0]+'">'+a[1]+'<small>'+a[2]+'</small></button>').join("")+'</div>';
-  h+='<input class="inp" style="margin-top:10px" id="'+k+'Memo" maxlength="80" placeholder="메모 (선택) · 예: 점심 김밥" value="'+esc(f.memo)+'" data-in="memo" data-k="'+k+'">';
+  h+='<div class="lbl"><span>결제 상태</span></div><div class="seg2"><button type="button" class="'+(f.status!=="plan"?"on":"")+'" data-act="pickStatus" data-k="'+k+'" data-v="done">✓ 결제 완료</button><button type="button" class="'+(f.status==="plan"?"on":"")+'" data-act="pickStatus" data-k="'+k+'" data-v="plan">🛒 결제 예정 (계획)</button></div>';
+  h+='<input class="inp" style="margin-top:10px" id="'+k+'Memo" maxlength="80" placeholder="'+(f.pay==="credit"?"상품명 · 예: 아이폰 케이스":"메모 (선택) · 예: 점심 김밥")+'" value="'+esc(f.memo)+'" data-in="memo" data-k="'+k+'">';
   const showMore=edit||f.more;
   if(!showMore)h+='<button type="button" class="more" data-act="more" data-k="'+k+'">＋ 반복 여부 · 날짜 바꾸기'+(S.fin.loans.length?' · 대출 연결':'')+'</button><div class="when"><span>🕒 '+nowLabel()+' 자동 입력 · '+(f.rep?REP[f.rep]:"")+'</span></div>';
   else{
@@ -862,6 +876,7 @@ function formHtml(k){
   }
   if(edit){
     const x=S.items.find(i=>i.id===f.id);
+    if(f.pay==="credit"&&f.inst>1)h+='<div class="lbl"><span>중도 완납</span></div><input class="inp" type="date" value="'+esc(f.payoff)+'" data-in="payoff" data-k="edit" aria-label="중도 완납일"><p class="note">완납한 날을 넣으면 남은 회차를 그날 한 번에 갚은 것으로 처리해요.</p>';
     h+='<div class="lbl"><span>취소 · 환불</span><span>'+(f.refund?(f.refund>=f.amt?"전체 취소됨":"부분 환불 "+won(f.refund)+"원"):"")+'</span></div>'+
       '<div class="row2"><input class="inp" inputmode="numeric" placeholder="환불 금액" value="'+(f.refund?won(f.refund):"")+'" data-in="refund" data-k="edit">'+
       '<button type="button" class="btn" data-act="fullRefund">'+(f.refund>=f.amt&&f.amt?"취소 되돌리기":"전체 취소")+'</button></div>'+
@@ -890,6 +905,8 @@ function onInput(el,ev){
   if(t==="refund"){f.refund=Math.min(f.amt,+el.value.replace(/[^\d]/g,"")||0);if(ev.type==="change"){el.value=f.refund?won(f.refund):"";}return;}
   if(ev.type!=="change")return;
   if(t==="card")f.card=el.value;else if(t==="inst")f.inst=+el.value||1;else if(t==="loan")f.loan=el.value;
+  else if(t==="fee")f.fee=+el.value.replace(/[^\d]/g,"")||0;else if(t==="firstBill")f.firstBill=/^\d{4}-\d{2}$/.test(el.value)?el.value:"";
+  else if(t==="instPaid")f.instPaid=Math.max(0,Math.min(f.inst-1,+el.value.replace(/[^\d]/g,"")||0));else if(t==="inBase")f.inBase=el.checked;else if(t==="payoff")f.payoff=el.value||"";
   else if(t==="at"){f.at=el.value;f.custom=true;}
   keepMemo(k);drawForm(k);
 }
@@ -899,11 +916,11 @@ function submit(k){
   if(!f.cat){toast("분류를 골라주세요");return;}
   const at=((f.custom||k==="edit")&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(f.at))?f.at.slice(0,16):nowAt();
   const it=cleanItem({id:f.id||uid(),at:at,amt:f.amt,cat:f.cat,pay:f.pay||"check",card:f.card,inst:f.inst,nature:f.nature||sub(f.cat).nat,rep:f.rep||sub(f.cat).rep,
-    memo:(f.memo||"").trim(),u:Date.now(),refund:k==="edit"?f.refund:0,refundAt:f.refund?(f.refundAt||today()):"",loan:f.cat==="fixed.loanp"?f.loan:"",src:k==="edit"?(f.src||"manual"):"manual"},S);
+    memo:(f.memo||"").trim(),u:Date.now(),status:f.status,free:f.free,fee:f.fee,firstBill:f.firstBill,instPaid:f.instPaid,inBase:f.inBase,payoff:k==="edit"?f.payoff:"",refund:k==="edit"?f.refund:0,refundAt:f.refund?(f.refundAt||today()):"",loan:f.cat==="fixed.loanp"?f.loan:"",src:k==="edit"?(f.src||"manual"):"manual"},S);
   if(k==="add"){
     /* 같은 날 같은 분류·금액·메모가 10분 안에 또 들어오면 한 번 물어봐요 */
     const dup=S.items.find(x=>x.cat===it.cat&&x.amt===it.amt&&x.memo===it.memo&&x.at.slice(0,10)===it.at.slice(0,10)&&Math.abs(new Date(x.at)-new Date(it.at))<=10*60000);
-    if(dup&&!confirm("방금 똑같은 지출("+catLabel(it.cat)+" "+won(it.amt)+"원)이 있어요. 한 번 더 등록할까요?"))return;
+    if(dup&&it.status!=="plan"&&!confirm("방금 똑같은 지출("+catLabel(it.cat)+" "+won(it.amt)+"원)이 있어요. 한 번 더 등록할까요?"))return;
     S.items.push(it);save();
     F.add=newDraft();drawForm("add");renderAll();
     afterSaveToast(it);showFeedback(it);
@@ -925,6 +942,7 @@ function afterSaveToast(it){
 function openEdit(id){
   const x=S.items.find(i=>i.id===id);if(!x)return;
   F.edit=Object.assign(newDraft(),{id:x.id,amt:x.amt,cat:x.cat,major:majorOf(x.cat).id,pay:x.pay,card:x.card,inst:x.inst,nature:x.nature,rep:x.rep,memo:x.memo,at:x.at,custom:true,loan:x.loan,
+    status:x.status,free:x.free,fee:x.fee,firstBill:x.firstBill,instPaid:x.instPaid,inBase:x.inBase,payoff:x.payoff,
     refund:x.refund,refundAt:x.refundAt,src:x.src,natTouched:true,repTouched:true,payTouched:true,more:true});
   document.getElementById("sheetTitle").textContent="기록 고치기";
   drawForm("edit");document.getElementById("ov").classList.add("on");
@@ -1020,6 +1038,7 @@ function renderHome(){
   bu.forEach(o=>{if(o.b.fund)return;if(o.state==="over")al.push(["bad","⛔","<b>"+esc(o.b.name)+"</b> 예산을 "+won(o.spent-o.amt)+"원 넘었어요."+(o.b.reserve?"":" 예비비로 메우는 중이에요.")]);
     else if(o.state==="alert")al.push(["bad","⚠","<b>"+esc(o.b.name)+"</b> 예산의 "+Math.round(o.pct)+"%를 썼어요. 남은 돈 "+won(o.amt-o.spent)+"원."]);
     else if(o.state==="warn")al.push(["warn","⏳","<b>"+esc(o.b.name)+"</b> 예산 "+Math.round(o.pct)+"% 사용 — 주의 구간이에요."]);});
+  try{cashWarnings().forEach(w=>al.unshift(["bad","💸",w+" <b>재정</b> 탭의 월별 현금흐름을 확인하세요."]));}catch(e){}
   if(st.cur&&projOver)al.unshift(["bad","📉","지금 속도면 이번 기간 <b>"+won(st.projected-G)+"원</b> 초과가 예상돼요"+(st.exhaust&&st.exhaust!=="over"?" ("+md(st.exhaust)+" 소진)":"")+". 오늘은 "+won(Math.max(0,st.availToday))+"원 안에서 써봐요."]);
   if(st.cur&&st.availToday<0)al.unshift(["bad","⚠","오늘 사용 가능 금액을 <b>"+won(-st.availToday)+"원</b> 넘었어요. 내일 쓸 수 있는 돈이 그만큼 줄어요."]);
   if(!finOn()&&!r.practice)al.push(["warn","💼","<b>재정</b> 탭에 월 실수령액·고정비·목표 저축을 적으면 쓸 수 있는 생활비를 자동으로 계산하고, 목표 저축을 지킬 수 있는지 알려드려요."]);
@@ -1057,11 +1076,13 @@ function renderBuckets(r,bu){
 }
 
 function finHomeMetrics(r){
-  if(!finOn()||r.practice)return [];
+  const out=[];
+  if(credits().some(hasBase)){const d=totalCardDebt();out.push(metric("카드 부채",won(d)+"원","미결제 이용잔액 합계","bad"));}
+  if(!finOn()||r.practice)return out;
   const fs=finStats(r);
-  return [metric("예상 저축액",won(fs.projSave)+"원","지금 소비 속도 기준",fs.ok?"ok":"bad"),
+  return out.concat([metric("예상 저축액",won(fs.projSave)+"원","지금 소비 속도 기준",fs.ok?"ok":"bad"),
     metric("목표 저축 달성",fs.save?(fs.ok?"가능 ✓":kw(fs.short)+"원 부족"):"목표 없음",fs.save?"목표 "+won(fs.save)+"원":"",fs.ok?"ok":"bad"),
-    metric("줄여야 할 소비",fs.cut?won(fs.cut)+"원":"없어요",fs.cut?"하루 "+won(fs.perDayCut)+"원씩":"예산 안이에요",fs.cut?"bad":"ok")];
+    metric("줄여야 할 소비",fs.cut?won(fs.cut)+"원":"없어요",fs.cut?"하루 "+won(fs.perDayCut)+"원씩":"예산 안이에요",fs.cut?"bad":"ok")]);
 }
 function showFeedback(it){
   const el=document.getElementById("feedback");if(!el)return;const lines=feedbackFor(it);
@@ -1111,7 +1132,7 @@ function recHtml(x){
   const c=cardOf(x.card);let payTxt=PAYK[x.pay];
   if((x.pay==="credit"||x.pay==="check")&&c)payTxt=c.name;
   let bill="";if(x.pay==="credit"){const ps=billParts(x);if(ps.length)bill=' · <span class="bill">청구 '+md(ps[0].date)+(x.inst>1?' 외 '+(x.inst-1)+'회':'')+'</span>';}
-  const tags='<span class="kd '+x.nature+'">'+NATURE[x.nature]+'</span>'+(x.rep==="repeat"?'<span class="kd fx">반복</span>':'')+(fl!=="life"?'<span class="kd fx">'+FLOWS[fl]+'</span>':'')+(isFund(x)?'<span class="kd fx">적립금</span>':'')+(x.mig?'<span class="kd fx">확인</span>':'');
+  const tags=(x.status==="plan"?'<span class="kd fx">결제 예정</span>':'')+(x.inBase&&x.pay==="credit"?'<span class="kd fx">기존 잔액 포함</span>':'')+'<span class="kd '+x.nature+'">'+NATURE[x.nature]+'</span>'+(x.rep==="repeat"?'<span class="kd fx">반복</span>':'')+(fl!=="life"?'<span class="kd fx">'+FLOWS[fl]+'</span>':'')+(isFund(x)?'<span class="kd fx">적립금</span>':'')+(x.mig?'<span class="kd fx">확인</span>':'');
   return '<div class="recwrap"><button class="rec'+(x.refund>=x.amt?" refunded":"")+'" data-act="edit" data-id="'+x.id+'" aria-label="'+esc(s.name+" "+won(x.amt)+"원 고치기")+'"><span class="ce">'+m.e+'</span><span class="rm"><span class="rt">'+esc(x.memo||s.name)+'</span>'+
     '<span class="rs">'+x.at.slice(11,16)+' · '+esc(m.name===s.name?s.name:m.name+"·"+s.name)+' · '+esc(payTxt)+(x.inst>1?' '+x.inst+'개월':'')+bill+' '+tags+'</span></span>'+
     '<span class="ra num">'+won(x.amt)+'원'+(x.refund?'<small>환불 '+won(x.refund)+'</small>':'')+'</span></button>'+
@@ -1241,46 +1262,6 @@ function renderTrend(){
     '<div class="calleg"><span><span class="sw" style="background:var(--blue)"></span>목표 안</span><span><span class="sw" style="background:var(--danger)"></span>목표 초과</span><span><span class="sw" style="background:var(--warn);height:3px;vertical-align:3px"></span>'+refLabel+'</span></div>';
 }
 
-/* ====================== 카드 ====================== */
-function renderCards(){
-  const t=today(),parts=allParts();let h="";
-  const credits=S.cards.filter(c=>c.kind==="credit");
-  h+='<div class="card"><div class="chead"><h3>💳 신용카드 청구 예정</h3><span class="sp"></span><em>사용일과 청구일을 나눠서 봐요</em></div>';
-  if(!credits.length)h+='<div class="empty"><b>등록된 신용카드가 없어요</b>아래에서 카드를 추가해 주세요.</div>';
-  credits.forEach(c=>{
-    const ps=parts.filter(p=>p.card===c.id&&p.date>=t).sort((a,b)=>a.date<b.date?-1:1);
-    const next=ps.length?ps[0].date:billDate(c,t);
-    const nextSum=ps.filter(p=>p.date===next).reduce((s,p)=>s+p.amt,0);
-    const months={};ps.forEach(p=>{const k=ymOf(p.date);months[k]=(months[k]||0)+p.amt;});
-    const instRemain=ps.filter(p=>p.of>1).reduce((s,p)=>s+p.amt,0),instItems=[...new Set(ps.filter(p=>p.of>1).map(p=>p.x.id))].length;
-    const nm=Object.keys(months).sort().slice(0,4);
-    h+='<div class="cardbox"><div class="cn">💳 '+esc(c.name)+' <small>매월 '+c.payDay+'일 결제 · '+(c.cutDay?"이용 마감 "+c.cutDay+"일":"이용 마감 말일")+'</small></div>'+
-      '<div class="due"><b>'+won(nextSum)+'원</b><span>'+md(next)+' ('+WD[wdIdx(next)]+') 청구 예정 · D-'+diffD(t,next)+'</span></div>'+
-      (nm.length?'<div class="months">'+nm.map(k=>'<span>'+(+k.slice(5))+'월 '+kw(months[k])+'원</span>').join("")+'</div>':'')+
-      (instRemain?'<p class="note">📆 남은 할부금 <b>'+won(instRemain)+'원</b> · 할부 '+instItems+'건</p>':'')+'</div>';
-  });
-  h+='<p class="note">카드대금을 내는 건 소비가 아니라 이미 기록한 소비를 갚는 거예요. 기록하려면 분류를 <b>이체·제외 › 카드대금 납부</b>로 고르면 통계에 중복으로 들어가지 않아요.</p></div>';
-  /* 할부 목록 */
-  const inst=S.items.filter(x=>x.pay==="credit"&&x.inst>1).map(x=>{const ps=billParts(x);const rem=ps.filter(p=>p.date>=t);return {x,ps,rem};}).filter(o=>o.rem.length).sort((a,b)=>a.x.at<b.x.at?1:-1);
-  h+='<div class="card sec"><div class="chead"><h3>📆 진행 중인 할부</h3></div>'+(inst.length?inst.map(o=>'<div class="rrow"><span>'+esc(o.x.memo||catLabel(o.x.cat))+' · '+md(o.x.at.slice(0,10))+' 사용 · '+o.x.inst+'개월</span><b>남은 '+o.rem.length+'회 '+won(o.rem.reduce((s,p)=>s+p.amt,0))+'원</b></div>').join(""):'<div class="note">진행 중인 할부가 없어요.</div>')+'</div>';
-  /* 체크카드 */
-  const r=R();
-  h+='<div class="card sec"><div class="chead"><h3>🏦 이번 기간 결제수단별 사용</h3><span class="sp"></span><em>'+esc(rangeName(r))+'</em></div>'+
-    S.cards.map(c=>{const v=sum(itemsIn(r.start,r.end,x=>x.card===c.id&&flowOf(x)!=="exclude"));return '<div class="rrow"><span>'+(c.kind==="credit"?"💳":"🏧")+' '+esc(c.name)+'</span><b>'+won(v)+'원</b></div>';}).join("")+
-    ['cash','transfer'].map(p=>'<div class="rrow"><span>'+(p==="cash"?"💵":"🔁")+' '+PAYK[p]+'</span><b>'+won(sum(itemsIn(r.start,r.end,x=>x.pay===p&&flowOf(x)!=="exclude")))+'원</b></div>').join("")+'</div>';
-  /* 환불 */
-  const rf=S.items.filter(x=>x.refund>0).sort((a,b)=>a.refundAt<b.refundAt?1:-1).slice(0,8);
-  h+='<div class="card sec"><div class="chead"><h3>↩️ 취소·환불</h3><span class="sp"></span><em>기록을 눌러 [취소·환불]에서 처리해요</em></div>'+(rf.length?rf.map(x=>'<div class="rrow"><span>'+esc(x.memo||catLabel(x.cat))+' · '+md(x.at.slice(0,10))+'</span><b>−'+won(x.refund)+'원'+(x.refund>=x.amt?" (전체 취소)":"")+'</b></div>').join(""):'<div class="note">아직 환불 내역이 없어요.</div>')+'</div>';
-  /* 카드 편집 */
-  h+='<div class="card sec"><div class="chead"><h3>⚙️ 카드 관리</h3></div>'+S.cards.map(c=>'<div class="li"><button class="x2" data-act="delCard" data-id="'+c.id+'" aria-label="카드 삭제">✕</button><div class="fgrid">'+
-    '<label>이름<input class="inp" value="'+esc(c.name)+'" data-s="card:'+c.id+':name"></label>'+
-    '<label>종류<select class="inp" data-s="card:'+c.id+':kind"><option value="credit"'+(c.kind==="credit"?" selected":"")+'>신용카드</option><option value="check"'+(c.kind==="check"?" selected":"")+'>체크카드</option></select></label>'+
-    (c.kind==="credit"?'<label>결제일<input class="inp m" inputmode="numeric" value="'+c.payDay+'" data-s="card:'+c.id+':payDay"></label><label>이용 마감일 (0=말일)<input class="inp m" inputmode="numeric" value="'+c.cutDay+'" data-s="card:'+c.id+':cutDay"></label>':'')+
-    '</div></div>').join("")+'<button class="addln" data-act="addCard">＋ 카드 추가</button>'+
-    '<p class="note">이용 마감일까지 쓴 돈은 다음 달 결제일에, 그 뒤에 쓴 돈은 다다음 달 결제일에 청구돼요. 카드사 안내에 맞춰 고쳐 주세요.</p></div>';
-  document.getElementById("cards").innerHTML=h;
-}
-
 </script>
 <script>
 "use strict";
@@ -1358,7 +1339,10 @@ function setField(el){
   let rerender=true;
   if(kind==="b"){const b=S.buckets.find(x=>x.id===id);if(!b)return;if(key==="amt")b.amt=money(val);else if(key==="name")b.name=String(val).slice(0,20)||b.name;else if(key==="fund")b.fund=!!val;}
   else if(kind==="card"){const c=S.cards.find(x=>x.id===id);if(!c)return;
-    if(key==="name")c.name=String(val).slice(0,20)||c.name;else if(key==="kind"){c.kind=val==="check"?"check":"credit";S.items.forEach(x=>{if(x.card===c.id&&x.pay!==c.kind){x.pay=c.kind;if(c.kind==="check")x.inst=1;}});}
+    if(key==="bal"){const n=String(val).replace(/[^\d]/g,"");c.bal=n?+n:null;if(c.bal!=null&&!c.balAt)c.balAt=nowAt();}
+    else if(key==="balAt")c.balAt=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)?val.slice(0,16):"";
+    else if(key==="limit")c.limit=money(val);else if(key==="autoPay")c.autoPay=!!val;
+    else if(key==="name")c.name=String(val).slice(0,20)||c.name;else if(key==="kind"){c.kind=val==="check"?"check":"credit";S.items.forEach(x=>{if(x.card===c.id&&x.pay!==c.kind){x.pay=c.kind;if(c.kind==="check")x.inst=1;}});}
     else if(key==="payDay")c.payDay=Math.min(28,Math.max(1,money(val)||14));else if(key==="cutDay")c.cutDay=Math.min(31,money(val));}
   else if(["fhnow","ff","fl","fb","fin"].includes(kind)){setFin(el,kind,id,key,val);}
   else if(kind==="goal"){if(id==="year")S.goal.year=Math.min(2100,Math.max(2026,money(val)||2030));}
@@ -1404,7 +1388,8 @@ function pick(k){pickKind=k;const f=document.getElementById("fileIn");f.value=""
 function onFile(e){const file=e.target.files&&e.target.files[0];if(!file)return;const rd=new FileReader();
   rd.onload=()=>{const txt=String(rd.result||"").replace(/^\uFEFF/,"");try{pickKind==="csv"?importCSV(txt):importJSON(txt);}catch(err){toast("⚠ 파일을 읽지 못했어요: "+err.message);}};rd.readAsText(file,"utf-8");}
 function importJSON(txt){
-  const d=JSON.parse(txt);if(!d||!Array.isArray(d.items))throw new Error("소비 노트 백업 파일이 아니에요");
+  const d=JSON.parse(txt);if(d&&d.app==="hyein-spend-patch"){applyPatch(d);return;}if(!d||!Array.isArray(d.items))throw new Error("소비 노트 백업 파일이 아니에요");
+  if(d&&d.app==="hyein-spend-patch"){applyPatch(d);return;}
   const n=(d.v===2||Array.isArray(d.cats))?norm(d):fromV1(d);
   if(!confirm("백업의 기록 "+n.items.length+"건으로 지금 기록 "+S.items.length+"건을 바꿀까요?\n(지금 상태는 자동 스냅샷에 남겨둬요)"))return;
   snapshotNow("복원 전");const keepDel=Object.assign({},S.del),now=Date.now(),ids=new Set(n.items.map(x=>x.id));S.items.forEach(x=>{if(!ids.has(x.id))keepDel[x.id]=now;});
@@ -1482,6 +1467,8 @@ const ACT={
   pickCat(el){const k=el.dataset.k;keepMemo(k);applyCat(F[k],el.dataset.v);drawForm(k);},
   pickPay(el){const k=el.dataset.k,f=F[k];keepMemo(k);f.pay=el.dataset.v;f.payTouched=true;const c=cardsOf(f.pay);if(!c.some(x=>x.id===f.card))f.card=c[0]?c[0].id:"";if(f.pay!=="credit")f.inst=1;drawForm(k);},
   pickNat(el){const k=el.dataset.k;keepMemo(k);F[k].nature=el.dataset.v;F[k].natTouched=true;drawForm(k);},
+  pickFree(el){const k=el.dataset.k;keepMemo(k);F[k].free=el.dataset.v==="1";if(F[k].free)F[k].fee=0;drawForm(k);},
+  pickStatus(el){const k=el.dataset.k;keepMemo(k);F[k].status=el.dataset.v==="plan"?"plan":"done";drawForm(k);},
   pickRep(el){const k=el.dataset.k;keepMemo(k);F[k].rep=el.dataset.v;F[k].repTouched=true;drawForm(k);},
   more(el){const k=el.dataset.k;keepMemo(k);F[k].more=true;drawForm(k);},
   customTime(el){const k=el.dataset.k;keepMemo(k);F[k].custom=true;F[k].at=nowAt();drawForm(k);},
@@ -1496,7 +1483,7 @@ const ACT={
   lf(el){LF=el.dataset.v;renderList();},
   rpkind(el){S.rp=el.dataset.v==="week"?"week":"month";save(true);renderReport();},
   trend(el){S.trend=el.dataset.v;save(true);renderTrend();},
-  addCard(){S.cards.push({id:uid(),name:"새 카드",kind:"credit",payDay:14,cutDay:0});save();renderCards();},
+  addCard(){S.cards.push({id:uid(),name:"새 카드",kind:"credit",payDay:S.startDay||14,cutDay:0,limit:0,bal:null,balAt:"",autoPay:true});save();renderCards();},
   delCard(el){const id=el.dataset.id,n=S.items.filter(x=>x.card===id).length;if(n&&!confirm("이 카드로 쓴 기록 "+n+"건은 같은 종류의 다른 카드로 옮겨요. 지울까요?"))return;
     const c=cardOf(id);S.cards=S.cards.filter(x=>x.id!==id);const alt=S.cards.find(x=>c&&x.kind===c.kind);S.items.forEach(x=>{if(x.card===id)x.card=alt?alt.id:"";});save();renderAll();},
   fbClose(){const el=document.getElementById("feedback");if(el)el.innerHTML="";},
@@ -1546,7 +1533,7 @@ document.getElementById("ov").addEventListener("click",e=>{if(e.target.id==="ov"
    모든 금액은 이 기기 브라우저에만 저장돼요.
    ===================================================================== */
 const FIXT={family:{n:"가족 생활비",cat:"fixed.family"},ins:{n:"보험료",cat:"fixed.ins"},phone:{n:"통신비",cat:"fixed.phone"},other:{n:"기타 고정비",cat:"fixed.phone"}};
-function blankFin(){return {auto:true,income:[],extra:[],bonuses:[],fixed:[],loans:[],save:[],saveDay:0,emergTarget:0,emergNow:0,savedBase:0,savedAt:"",
+function blankFin(){return {mode:"save",minLiving:0,loanExtra:0,cashBuffer:300000,auto:true,income:[],extra:[],bonuses:[],fixed:[],loans:[],save:[],saveDay:0,emergTarget:0,emergNow:0,savedBase:0,savedAt:"",
   account:{bal:0,at:""},scen:{low:0,mid:0,high:0},rate:0,emergSeparate:true};}
 function normFin(f,goal){
   const s=blankFin();if(!f||typeof f!=="object")f={};
@@ -1567,6 +1554,7 @@ function normFin(f,goal){
   const a=f.account||{};s.account={bal:Math.round(+a.bal||0),at:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(a.at||""))?a.at:""};
   const sc=f.scen||{};s.scen={low:posInt(sc.low,0),mid:posInt(sc.mid,0),high:posInt(sc.high,0)};
   s.rate=Math.max(0,Math.min(20,+f.rate||0));s.emergSeparate=f.emergSeparate!==false;
+  s.mode=["save","card","loan"].includes(f.mode)?f.mode:"save";s.minLiving=posInt(f.minLiving,0);s.loanExtra=posInt(f.loanExtra,0);s.cashBuffer=f.cashBuffer==null?300000:posInt(f.cashBuffer,300000);
   return s;
 }
 /* ---------- 월 키 ---------- */
@@ -1578,16 +1566,19 @@ function curKey(){const r=rangeAt(0,"period");return r.practice?ymOf(S.officialS
 function valAt(h,ym){let v=0;for(const x of h){if(x.from<=ym)v=x.amt;}return v;}
 function finOn(){return S.fin.income.some(x=>x.amt>0);}
 /* ---------- 대출 전망 ---------- */
-function loanPaid(l){return sum(S.items.filter(x=>x.cat==="fixed.loanp"&&(x.loan===l.id||(S.fin.loans.length===1&&!x.loan))&&(!l.asOf||x.at.slice(0,10)>l.asOf)));}
+function loanPaid(l){return sum(S.items.filter(x=>x.status!=="plan"&&x.cat==="fixed.loanp"&&(x.loan===l.id||(S.fin.loans.length===1&&!x.loan))&&(!l.asOf||x.at.slice(0,10)>l.asOf)));}
 function loanRemain(l){return Math.max(0,l.balance-loanPaid(l));}
 /* ym 달에 대출이 남아 있으면 이번 달 원금·이자, 마지막 달은 남은 원금만큼 */
 function loanAt(l,ym){
-  const now=curKey();const rem=loanRemain(l);if(!l.principal)return {p:0,i:l.interest,left:rem,after:rem};
-  const k=ymDiff(now,ym);if(k<0)return {p:l.principal,i:l.interest,left:rem,after:rem};
-  const left=rem-l.principal*k;if(left<=0)return {p:0,i:0,left:0,after:0};
-  const p=Math.min(l.principal,left);return {p:p,i:l.interest,left:left,after:left-p};
+  const now=curKey();const rem=loanRemain(l);
+  /* 대출 추가 상환 모드: 남은 첫 번째 대출에 매달 추가 상환액을 더해요 */
+  const first=S.fin.loans.find(o=>loanRemain(o)>0);const P=l.principal+((S.fin.mode==="loan"&&first===l)?(S.fin.loanExtra||0):0);
+  if(!P)return {p:0,i:l.interest,left:rem,after:rem};
+  const k=ymDiff(now,ym);if(k<0)return {p:P,i:l.interest,left:rem,after:rem};
+  const left=rem-P*k;if(left<=0)return {p:0,i:0,left:0,after:0};
+  const p=Math.min(P,left);return {p:p,i:l.interest,left:left,after:left-p};
 }
-function loanEnd(l){if(!l.principal)return null;const n=Math.ceil(loanRemain(l)/l.principal);return n>0?ymAdd(curKey(),n-1):curKey();}
+function loanEnd(l){const P=loanAt(l,curKey()).p||l.principal;if(!P)return null;const n=Math.ceil(loanRemain(l)/P);return n>0?ymAdd(curKey(),n-1):curKey();}
 /* ---------- 계획값 ---------- */
 function fixedItemsAt(ym){return S.fin.fixed.filter(x=>x.from<=ym&&(!x.until||x.until>=ym));}
 function fixedAt(ym){return fixedItemsAt(ym).reduce((t,x)=>t+x.amt,0)+S.fin.loans.reduce((t,l)=>{const a=loanAt(l,ym);return t+a.p+a.i;},0);}
@@ -1596,9 +1587,12 @@ function bonusAt(ym){return S.fin.bonuses.filter(b=>b.ym===ym).reduce((t,b)=>t+b
 function incomeAt(ym){return valAt(S.fin.income,ym)+valAt(S.fin.extra,ym);}
 function saveAt(ym){return valAt(S.fin.save,ym);}
 /* 월 자유 소비 가능 금액 = 실수령(+추가 소득) − 고정비 − 목표 저축 − 비정기 적립 */
-function freeAt(ym){return incomeAt(ym)-fixedAt(ym)-saveAt(ym)-fundBudget();}
+function freeAt(ym){
+  /* 카드 부채 정리 모드: 최소 생활비만 생활 예산으로 (나머지는 필수 납부·카드 선결제) */
+  if(S.fin&&S.fin.mode==="card")return minLiving();
+  return incomeAt(ym)-fixedAt(ym)-saveAt(ym)-fundBudget();}
 function manualGen(){return S.buckets.filter(b=>!b.fund).reduce((t,b)=>t+b.amt,0);}
-function savedNow(){return S.fin.savedBase+sum(S.items.filter(x=>majorOf(x.cat).id==="invest"&&flowOf(x)==="save"&&(!S.fin.savedAt||x.at.slice(0,10)>S.fin.savedAt)));}
+function savedNow(){return S.fin.savedBase+sum(S.items.filter(x=>x.status!=="plan"&&majorOf(x.cat).id==="invest"&&flowOf(x)==="save"&&(!S.fin.savedAt||x.at.slice(0,10)>S.fin.savedAt)));}
 
 /* ---------- 이번 달 재정 지표 ---------- */
 function finStats(r){
@@ -1636,19 +1630,17 @@ function genFixed(){
 function nextPayday(){const t=pd(today()),pdD=S.startDay;let d=new Date(t.getFullYear(),t.getMonth(),pdD);if(d<=t)d=new Date(t.getFullYear(),t.getMonth()+1,pdD);return ds(d);}
 function cashflow(){
   const a=S.fin.account,t=today(),np=nextPayday();
-  const parts=allParts();
-  const outAcc=x=>(x.pay==="check"||x.pay==="transfer")&&x.cat!=="xfer.cardbill";
+  const sch=credits().map(c=>cardSchedule(c,ymOf(a.at?a.at.slice(0,10):t),ymAdd(ymOf(t),2)));
+  const outAcc=x=>x.status!=="plan"&&(x.pay==="check"||x.pay==="transfer")&&x.cat!=="xfer.cardbill";
   let est=null;
   if(a.at){
     const since=a.at;
     const out=sum(S.items.filter(x=>x.at>since&&x.at.slice(0,10)<=t&&outAcc(x)));
-    const billed=parts.filter(p=>p.date>since.slice(0,10)&&p.date<=t).reduce((s,p)=>s+p.amt,0);
+    let billed=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(o.date>since.slice(0,10)&&o.date<=t)billed+=o.paid;}));
     let inc=0;for(let d=addD(since.slice(0,10),1);d<=t;d=addD(d,1)){if(pd(d).getDate()===S.startDay){inc+=incomeAt(ymOf(d))+bonusAt(ymOf(d));}}
     est=a.bal-out-billed+inc;
   }
-  const win=p=>p.date>t&&p.date<np;
-  const cardOne=parts.filter(p=>win(p)&&p.of===1).reduce((s,p)=>s+p.amt,0);
-  const cardInst=parts.filter(p=>win(p)&&p.of>1).reduce((s,p)=>s+p.amt,0);
+  let cardOne=0,cardInst=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(o.date>t&&o.date<np&&o.amt&&o.status!=="결제 완료"){cardInst+=Math.min(o.instP,o.amt);cardOne+=o.amt-Math.min(o.instP,o.amt);}}));
   /* 다음 급여일 전까지 빠져나갈 고정비·대출 (아직 기록 전) */
   const fixedList=[];
   for(let d=addD(t,1);d<np;d=addD(d,1)){
@@ -1712,7 +1704,8 @@ function feedbackFor(it){
   else if(fl==="fixed")out.push('🏠 고정비로 기록했어요. 생활비 예산은 그대로이고, 현금흐름에만 반영돼요.');
   else if(fl==="save")out.push('📈 저축·상환으로 기록했어요. 생활비가 아니라 자산·부채 변화로 계산해요.');
   if(fl==="life"){const b=bucketOf(majorOf(it.cat).id);if(b&&!b.fund){const o=bucketUse(r).find(x=>x.b.id===b.id);if(o)out.push((o.pct>=100?'⛔':o.pct>=90?'⚠️':o.pct>=70?'⏳':'✅')+' 이번 달 <b>'+esc(b.name)+'</b> 예산의 <b>'+Math.round(o.pct)+'%</b>를 사용했어요'+(o.pct<100?' ('+won(o.amt-o.spent)+'원 남음).':' ('+won(o.spent-o.amt)+'원 초과).'));}}
-  if(it.pay==="credit"){const ps=billParts(it);if(ps.length)out.push('💳 '+md(ps[0].date)+' 결제일에 '+won(ps[0].amt)+'원'+(it.inst>1?'씩 '+it.inst+'회':'')+' 청구돼요. 지금 계좌에서 빠지지 않아요.');}
+  if(it.status==="plan")return ['🛒 결제 예정으로 저장했어요. 결제하면 카드 탭에서 [결제 완료로 전환]하세요. 그 전까지 소비·부채에 넣지 않아요.'];
+  if(it.pay==="credit"){const c=cardOf(it.card);if(c&&isBaseItem(it,c))out.push('ⓘ '+esc(c.name)+' 기준 잔액에 이미 포함된 사용분이라 카드 부채에 다시 더하지 않아요.');else if(c&&hasBase(c))out.push('💳 '+esc(c.name)+' 부채가 <b>'+won(cardDebt(c))+'원</b>이 됐어요.');const ps=billParts(it);if(ps.length)out.push('💳 '+md(ps[0].date)+' 결제일에 '+won(ps[0].amt)+'원'+(it.inst>1?'씩 '+it.inst+'회':'')+' 청구돼요. 지금 계좌에서 빠지지 않아요.');}
   POOL=keep;return out;
 }
 </script>
@@ -1747,13 +1740,13 @@ function histEditor(name,label,h){
     '<button class="lmore" data-act="fhAdd" data-v="'+name+'">＋ 다른 달부터 금액 바꾸기 (예: 연봉 인상)</button>';
 }
 function renderFin(){
-  const f=S.fin,on=finOn(),r=rangeAt(0),cur=curKey();let h="";
+  const f=S.fin,on=finOn(),r=rangeAt(0),cur=curKey();let h=finModeCard()+'<div class="migr" style="margin:0 0 14px">📒 <b>가계부</b>(소비 발생 기준)는 쓴 날에 기록하고, 🏦 <b>현금흐름</b>(입출금 기준)은 돈이 실제로 통장에서 나가는 날로 계산해요. 신용카드로 쓴 돈은 가계부에선 쓴 날, 현금흐름에선 카드 결제일에 한 번만 잡혀요.</div>';
   if(!on)h+='<div class="migr" style="margin:0 0 14px">💡 <b>월 실수령액</b>부터 적어 주세요. 고정비·목표 저축·적립금을 빼고 <b>월 자유 소비 가능 금액</b>을 계산해서 생활비 예산을 자동으로 맞춰요. 아래 「재정 설정」에서 바로 입력할 수 있어요.</div>';
   /* --- 이번 달 재정 요약 --- */
   const fs=on&&!r.practice?(()=>{const k=POOL;POOL="off";const o=finStats(r);POOL=k;return o;})():null;
   if(fs){
     const st=fs.st,free=freeAt(cur);
-    h+='<div class="hero2'+(fs.ok?"":" over")+'"><div class="k">이번 달 자유 소비 가능 금액 · '+esc(rangeName(r))+'</div><div class="big num">'+won(free)+'<small>원</small></div>'+
+    h+='<div class="hero2'+(fs.ok?"":" over")+'"><div class="k">📒 이번 달 '+(finMode()==="card"?"최소 생활비 (카드 정리 모드)":"자유 소비 가능 금액")+' · '+esc(rangeName(r))+'</div><div class="big num">'+won(free)+'<small>원</small></div>'+
       '<p class="say">실수령 '+kw(fs.inc)+' − 고정비 '+kw(fs.fixedP)+' − 목표 저축 '+kw(fs.save)+' − 비정기 적립 '+kw(fs.fund)+(f.auto?' · 생활비 예산에 자동 반영 중':' · 예산은 직접 정한 값 사용 중')+'</p>'+
       '<div class="h2grid"><div><span>사용한 생활비</span><b>'+won(st.spent)+'</b></div><div><span>남은 생활비</span><b>'+(st.left<0?"-":"")+won(Math.abs(st.left))+'</b></div><div><span>하루 사용 가능</span><b>'+won(st.perDay)+'</b></div></div></div>';
     h+='<div class="metrics">'+[
@@ -1767,9 +1760,9 @@ function renderFin(){
   }
   /* --- 현금흐름 --- */
   const cf=cashflow();
-  h+='<div class="card sec"><div class="chead"><h3>🏦 실제 현금흐름</h3><span class="sp"></span><em>다음 급여일 '+md(cf.np)+' ('+WD[wdIdx(cf.np)]+')까지</em></div>';
+  h+='<div class="card sec"><div class="chead"><h3>🏦 지금 현금 (입출금 기준)</h3><span class="sp"></span><em>다음 급여일 '+md(cf.np)+' ('+WD[wdIdx(cf.np)]+')까지</em></div>';
   if(cf.est==null)h+='<div class="note" style="margin-top:0">통장 잔액을 한 번 적어 주면, 그 뒤 체크카드·계좌이체 기록과 카드 결제일·급여일을 반영해서 지금 잔액을 계속 추정해요.</div>';
-  h+='<div class="fgrid">'+moneyIn("fin:accBal",f.account.bal,"현재 계좌 잔액")+'<label>잔액 기준 시각<input class="inp" type="datetime-local" value="'+esc(f.account.at)+'" data-s="fin:accAt"></label><button class="btn" data-act="accNow">지금 잔액으로 저장</button></div>';
+  h+='<div class="fgrid">'+moneyIn("fin:accBal",f.account.bal,"지금 보유 현금 (통장 잔액)")+'<label>잔액 기준 시각<input class="inp" type="datetime-local" value="'+esc(f.account.at)+'" data-s="fin:accAt"></label><button class="btn" data-act="accNow">지금 잔액으로 저장</button></div>';
   if(cf.est!=null){
     const row=(a,b,c)=>'<div class="rrow"><span>'+a+'</span><b'+(c?' style="color:'+c+'"':'')+'>'+b+'</b></div>';
     h+=row("💳 지금 추정 잔액",won(cf.est)+"원")+
@@ -1782,6 +1775,7 @@ function renderFin(){
       '<p class="note">저축할 돈(목표 저축·비상금)과 당장 쓸 수 있는 현금을 나눠서 봐요. 신용카드로 쓴 돈은 결제일에 카드대금으로 한 번만 빠지게 계산해서, 카드대금 납부 기록과 중복되지 않아요. 남은 생활비 중 체크·현금 비중('+Math.round(cf.share*100)+'%)만 월말 잔액에서 뺐어요.'+(f.emergSeparate?' 비상금은 다른 통장에 있다고 보고 빼지 않았어요.':'')+'</p>';
   }
   h+='</div>';
+  h+=cashPlanCard();
   /* --- 시나리오 --- */
   if(on){
     const sc=scenLevels().map(s=>Object.assign(s,simulate(s.L)));
@@ -1987,6 +1981,8 @@ function mergeState(local,remote,preferRemote){
   [older.items||[],newer.items||[]].forEach(arr=>arr.forEach(x=>{const c=map[x.id];if(!c||(+x.u||0)>(+c.u||0))map[x.id]=x;}));
   out.items=Object.values(map).filter(x=>!(del[x.id]&&del[x.id]>=(+x.u||0))).map(x=>cleanItem(x,out)).filter(Boolean);
   out.del=del;
+  const bm={};[older.bills||[],newer.bills||[]].forEach(arr=>arr.forEach(b=>{const c=bm[b.id];if(!c||(+b.u||0)>=(+c.u||0))bm[b.id]=b;}));
+  out.bills=norm({bills:Object.values(bm),cards:out.cards}).bills;
   /* 자동 등록 표시는 양쪽 것을 합쳐서 같은 고정비가 두 번 생기지 않게 */
   const od=(arr,k)=>{const m={};(arr||[]).forEach(o=>m[o.id]=o);return m;};
   const oR=od(older.rules);out.rules.forEach(r=>{if(oR[r.id])r.done=unionDone(r.done,oR[r.id].done);});
@@ -2050,6 +2046,335 @@ function syncCard(){
   return h+'</div>';
 }
 Object.assign(ACT,{syConnect(){syConnect();},syNow(){sySync(true);},syOff(){syOff();}});
+</script>
+<script>
+"use strict";
+/* =====================================================================
+   카드 부채 · 청구 캘린더 · 할부 · 월별 현금흐름 · 관리 모드
+   [중복 방지 원칙]
+   1) 카드 잔액 기준시각(balAt) 이전 신용카드 소비는 '기준 잔액'에 이미 들어 있다고 보고 더하지 않아요.
+      기준 이후 소비라도 '기존 잔액에 포함'을 켜면 더하지 않아요.
+   2) 카드사에서 확인해 직접 넣은 '확정 청구금액'은 그 달의 자동 계산값을 대신해요.
+   3) 생활비 가계부(소비 발생 기준)와 현금흐름(입출금 기준)은 따로 계산해요.
+      신용카드로 쓴 생활비는 현금흐름에서 '카드대금'으로만 한 번 빠져요.
+   4) 결제 예정(계획) 구매는 결제 완료로 바꾸기 전까지 소비·부채에 넣지 않아요.
+   ===================================================================== */
+function payDateOf(c,ym){const y=+ym.slice(0,4),m=+ym.slice(5,7)-1;return ds(new Date(y,m,Math.min(c.payDay||14,dim(y,m))));}
+function nextPay(c,day){const d=pd(day);let ym=ymOf(day);if(payDateOf(c,ym)<=day)ym=ymAdd(ym,1);return payDateOf(c,ym);}
+function cardPeriod(c){if(!c.cutDay)return "전월 1일 ~ 전월 말일 사용분";const s=c.cutDay>=28?1:c.cutDay+1;return "전전월 "+s+"일 ~ 전월 "+c.cutDay+"일 사용분";}
+function feeOf(x){return x.free?0:(x.fee||0);}
+/* 신용카드 한 건 → 청구 회차들 */
+function billParts(x){
+  if(x.pay!=="credit")return [];
+  const c=cardOf(x.card)||{payDay:14,cutDay:0,id:""};
+  const n=x.inst||1,tot=net(x)+feeOf(x);if(tot<=0)return [];
+  let first;
+  if(x.firstBill)first=payDateOf(c,x.firstBill);
+  else if(x.instPaid>0)first=addMonths(nextPay(c,today()),-x.instPaid,c.payDay||14);
+  else first=billDate(c,x.at.slice(0,10));
+  const base=Math.floor(tot/n);let out=[];
+  for(let i=0;i<n;i++)out.push({x:x,card:c.id,date:i?addMonths(first,i,c.payDay||14):first,amt:i===n-1?tot-base*(n-1):base,no:i+1,of:n});
+  /* 중도 완납: 완납일 뒤 회차는 청구되지 않고, 완납일에 한 번에 갚은 것으로 */
+  if(x.payoff){const rest=out.filter(p=>p.date>x.payoff);out=out.filter(p=>p.date<=x.payoff);
+    if(rest.length)out.push({x:x,card:c.id,date:x.payoff,amt:rest.reduce((s,p)=>s+p.amt,0),no:rest[0].no,of:n,payoff:true});}
+  return out;
+}
+function allParts(){return S.items.filter(x=>x.pay==="credit"&&x.status!=="plan"&&!x.inBase&&flowOf(x)!=="exclude").flatMap(billParts).filter(p=>!p.payoff);}
+function hasBase(c){return c.bal!=null&&!!c.balAt;}
+function isBaseItem(x,c){return hasBase(c)&&(x.inBase||x.at<c.balAt);}
+function billOf(c,ym){return S.bills.find(b=>b.card===c.id&&b.ym===ym)||null;}
+/* 카드 한 장의 월별 청구 일정 */
+function cardSchedule(c,fromYm,toYm){
+  const t=today(),items=S.items.filter(x=>x.pay==="credit"&&x.card===c.id&&flowOf(x)!=="exclude"&&(hasBase(c)||!x.inBase));
+  const live=items.filter(x=>x.status!=="plan"),plan=items.filter(x=>x.status==="plan");
+  const by=arr=>{const m={};arr.forEach(x=>billParts(x).forEach(p=>{if(p.payoff)return;const k=ymOf(p.date);(m[k]=m[k]||[]).push(p);}));return m;};
+  const newBy=by(live.filter(x=>!isBaseItem(x,c))),baseBy=by(live.filter(x=>isBaseItem(x,c))),planBy=by(plan);
+  const S_=a=>(a||[]).reduce((s,p)=>s+p.amt,0);
+  const hb=hasBase(c),balDay=hb?c.balAt.slice(0,10):"";
+  const start=hb&&ymOf(balDay)<fromYm?ymOf(balDay):fromYm;
+  let used=0,lumped=false;const out={};
+  for(let ym=start;ym<=toYm;ym=ymAdd(ym,1)){
+    const date=payDateOf(c,ym),b=billOf(c,ym),nP=S_(newBy[ym]);
+    const after=hb&&date>balDay;
+    let bP=after?S_((baseBy[ym]||[]).filter(p=>p.date>balDay)):0;
+    let amt,kind,baseUse=0;
+    if(b&&b.amt!=null){amt=b.amt;kind="확정";if(after){baseUse=Math.max(0,amt-nP);used+=baseUse;}}
+    else if(hb&&!after){amt=null;kind="기준 전";}
+    else{
+      kind="추정";baseUse=bP;
+      if(after&&!lumped){let fut=0;Object.keys(baseBy).forEach(k=>{if(k>=ym)fut+=S_(baseBy[k].filter(p=>p.date>balDay));});baseUse+=Math.max(0,c.bal-used-fut);lumped=true;}
+      used+=baseUse;amt=nP+baseUse;
+    }
+    if(b&&b.amt!=null&&after&&!lumped){/* 확정 청구가 들어간 달은 기준 잔액을 그만큼 소진 */}
+    const instP=((newBy[ym]||[]).concat(after?(baseBy[ym]||[]):[])).filter(p=>p.of>1).reduce((s,p)=>s+p.amt,0);
+    /* 결제 상태: 직접 체크 > 자동이체 가정(결제일 지남) */
+    let paid=0,status;
+    if(b&&b.paid){paid=b.paidAmt!=null?b.paidAmt:(amt||0);status="결제 완료";}
+    else if(date<=t){if(b&&b.unpaid){status="미결제";}else if(c.autoPay!==false&&amt){paid=amt;status="자동 결제";}else status=amt?"미결제":"-";}
+    else status=date<=addD(t,7)?"결제 예정":"예정";
+    if(ym>=fromYm)out[ym]={ym,date,amt,kind,newP:nP,baseUse,instP,plan:S_(planBy[ym]),paid,status,bill:b};
+  }
+  return out;
+}
+/* 카드 부채(미결제 이용잔액) */
+function cardDebt(c,atDay){
+  atDay=atDay||today();const t=today();
+  const items=S.items.filter(x=>x.pay==="credit"&&x.card===c.id&&x.status!=="plan"&&flowOf(x)!=="exclude"&&(hasBase(c)||!x.inBase));
+  if(hasBase(c)){
+    const charges=items.filter(x=>!isBaseItem(x,c)&&x.at.slice(0,10)<=atDay).reduce((s,x)=>s+net(x)+feeOf(x),0);
+    const sch=cardSchedule(c,ymOf(c.balAt),ymOf(atDay));
+    const pays=Object.values(sch).filter(o=>o.date>c.balAt.slice(0,10)&&o.date<=atDay).reduce((s,o)=>s+o.paid,0);
+    const payoffs=items.filter(x=>x.payoff&&x.payoff>c.balAt.slice(0,10)&&x.payoff<=atDay).reduce((s,x)=>s+billParts(x).filter(p=>p.payoff).reduce((a,p)=>a+p.amt,0),0);
+    return Math.max(0,c.bal+charges-pays-payoffs);
+  }
+  /* 기준 잔액이 없으면: 아직 청구 안 된 회차 합 */
+  return items.flatMap(billParts).filter(p=>!p.payoff&&p.date>atDay&&p.x.at.slice(0,10)<=atDay).reduce((s,p)=>s+p.amt,0);
+}
+function credits(){return S.cards.filter(c=>c.kind==="credit");}
+function totalCardDebt(d){return credits().reduce((s,c)=>s+cardDebt(c,d),0);}
+/* 그 날짜에 실제 부채를 알 수 있나? (잔액 기준일보다 앞이면 모름) */
+function debtKnownAt(d){return credits().filter(hasBase).every(c=>c.balAt.slice(0,10)<=d);}
+/* 신규 소비가 없다고 볼 때 월별 부채 전망 + 정리 시점 (모드에 따라 선결제 반영) */
+function debtProjection(extra){
+  const t=today(),from=ymOf(t),to=ymAdd(from,36);let d=totalCardDebt(t);const pts=[{ym:from,debt:d}];let done=d<=0?from:null;
+  const sch=credits().map(c=>cardSchedule(c,from,to));
+  for(let ym=ymAdd(from,0);ym<=to;ym=ymAdd(ym,1)){
+    let pay=0;sch.forEach(s=>{const o=s[ym];if(o&&o.date>t&&o.amt)pay+=o.amt;});
+    pay+=extra&&extra(ym)||0;d=Math.max(0,d-pay);pts.push({ym:ymAdd(ym,0),debt:d,pay});
+    if(d<=0&&!done){done=ym;break;}
+  }
+  return {pts,done};
+}
+/* 지난 달들의 실제 부채 (기준시각 이후만) */
+function debtHistory(){
+  const t=today(),c0=credits().filter(hasBase);if(!c0.length)return [];
+  let ym=credits().filter(hasBase).map(c=>ymOf(c.balAt)).sort()[0];const out=[];
+  while(ym<=ymOf(t)){const e=ym===ymOf(t)?t:addD(payDateOf({payDay:1},ymAdd(ym,1)),-1);out.push({ym,debt:totalCardDebt(e)});ym=ymAdd(ym,1);}
+  return out;
+}
+/* 이번 달 신규 사용 · 납부 */
+function cardMonthFlow(ym){
+  let use=0,pay=0;credits().forEach(c=>{
+    use+=S.items.filter(x=>x.pay==="credit"&&x.card===c.id&&x.status!=="plan"&&flowOf(x)!=="exclude"&&ymOf(x.at)===ym&&!isBaseItem(x,c)).reduce((s,x)=>s+net(x)+feeOf(x),0);
+    const o=cardSchedule(c,ym,ym)[ym];if(o)pay+=o.paid;});
+  return {use,pay};
+}
+
+/* ====================== 관리 모드 ====================== */
+const MODES={save:{n:"저축 우선",e:"🐷",d:"목표 저축을 먼저 떼고 남은 돈으로 생활해요"},card:{n:"카드 부채 정리",e:"💳",d:"필수 납부·최소 생활비를 먼저 지키고 남는 돈은 카드 선결제로"},loan:{n:"대출 추가 상환",e:"🏦",d:"정한 금액을 매달 대출 원금에 더 갚아요"}};
+function finMode(){return MODES[S.fin.mode]?S.fin.mode:"save";}
+function minLiving(){return S.fin.minLiving||Math.round(Math.max(0,incomeAt(curKey())-fixedAt(curKey())-saveAt(curKey())-fundBudget())*0.7/10000)*10000;}
+
+/* ====================== 월별 현금흐름 (입출금 기준) ====================== */
+function cashPlan(n){
+  n=n||12;const f=S.fin,t=today(),np=nextPay({payDay:S.startDay},t),mode=finMode();
+  const cf=cashflow();let cash=cf.est!=null?cf.est:null;
+  const rows=[];const sch=credits().map(c=>({c,s:cardSchedule(c,ymOf(t),ymAdd(ymOf(t),n+1))}));
+  const billsIn=(a,b)=>{let s=0;sch.forEach(o=>Object.values(o.s).forEach(x=>{if(x.date>=a&&x.date<b&&x.amt&&x.status!=="결제 완료"&&x.status!=="자동 결제")s+=x.amt;}));return s;};
+  const r0=rangeAt(0,"period");
+  /* ① 지금 ~ 첫 급여일 전 */
+  if(cash!=null){
+    let living=0;if(!r0.practice){const keep=POOL;POOL="off";const st=stats(r0);POOL=keep;living=Math.max(0,st.projected-st.spent);}
+    const cards=billsIn(addD(t,1),np);
+    const end=cash-cards-cf.fixedSum-cf.savePend-living;
+    rows.push({label:"지금 ~ "+md(addD(np,-1)),start:cash,income:0,cards,loans:0,fixed:cf.fixedSum,family:0,living,save:cf.savePend,prepay:0,end,first:true});
+    cash=end;
+  }
+  let debt=totalCardDebt(t);
+  for(let k=0;k<n;k++){
+    const P=addMonths(np,k,S.startDay),Q=addMonths(np,k+1,S.startDay),ym=ymOf(P);
+    const income=incomeAt(ym)+bonusAt(ym);
+    const cards=billsIn(P,Q);
+    let loans=0;S.fin.loans.forEach(l=>{const a=loanAt(l,ym);loans+=a.p+a.i;});
+    if(mode==="loan")loans+=f.loanExtra||0;
+    let fixed=0,family=0;fixedItemsAt(ym).forEach(x=>{if(x.pay==="credit")return;if(x.type==="family")family+=x.amt;else fixed+=x.amt;});
+    const living=mode==="card"?minLiving():Math.max(0,freeAt(ym));
+    const save=mode==="card"?0:saveAt(ym)+fundBudget();
+    const fund=mode==="card"?fundBudget():0;
+    const start=cash;
+    let end=(start==null?0:start)+income-cards-loans-fixed-family-living-save-fund;
+    let prepay=0;
+    if(mode==="card"&&debt>0){const buf=f.cashBuffer||300000;prepay=Math.max(0,Math.min(debt-cards,end-buf));end-=prepay;}
+    debt=Math.max(0,debt-cards-prepay);
+    /* 급여일 당일: 월급 들어오고 같은 날 카드대금·대출이 빠질 때 */
+    const payday=(start==null?0:start)+income-billsIn(P,addD(P,1))-loans;
+    rows.push({label:ymKo(ym)+" "+md(P)+"~",ym,P,start,income,cards,loans,fixed,family,living,save:save+fund,prepay,end,payday,debtAfter:debt});
+    cash=end;
+  }
+  return {rows,known:cf.est!=null,mode};
+}
+function cashWarnings(cp){
+  const w=[];cp=cp||cashPlan(6);if(!cp.known)return w;
+  cp.rows.forEach(r=>{
+    if(r.first&&r.end<0)w.push("다음 급여일("+md(nextPay({payDay:S.startDay},today()))+") 전까지 현금이 <b>"+won(-r.end)+"원</b> 모자라요.");
+    else if(!r.first&&r.payday<0)w.push(md(r.P)+" 급여일에 월급보다 카드대금·대출이 많아서 <b>"+won(-r.payday)+"원</b>이 부족해요.");
+    else if(!r.first&&r.end<0)w.push(r.label.split(" ")[0]+" "+r.label.split(" ")[1]+" 기간 말에 현금이 <b>"+won(-r.end)+"원</b> 모자랄 것 같아요.");
+  });
+  return w.slice(0,3);
+}
+
+/* ====================== 카드 탭 ====================== */
+let calView="all";
+function renderCards(){
+  const t=today(),ym0=ymOf(t),cs=credits();let h="";
+  const debt=totalCardDebt(t),lastEnd=addD(payDateOf({payDay:1},ym0),-1),debtLast=totalCardDebt(lastEnd);
+  const mf=cardMonthFlow(ym0);
+  const nextBills=cs.map(c=>{const s=cardSchedule(c,ym0,ymAdd(ym0,2));const o=Object.values(s).find(o=>o.date>=t&&o.amt);return o?o.amt:0;}).reduce((a,b)=>a+b,0);
+  const proj=debtProjection(finMode()==="card"?(ym=>{const r=cashPlan(12).rows.find(x=>x.ym===ym);return r?r.prepay:0;}):null);
+  const hasAnyBase=cs.some(hasBase);
+  h+='<div class="goalhero" style="background:linear-gradient(140deg,#2a0f22 0%,#6b1d45 55%,#c2185b 100%)"><div class="k" style="font-size:12px;font-weight:700;opacity:.8">💳 전체 카드 부채 (미결제 이용잔액)</div>'+
+    '<div class="big">'+won(debt)+'<small style="font-size:17px">원</small></div>'+
+    '<p>'+(hasAnyBase&&!debtKnownAt(lastEnd)?'카드 잔액 기준일('+md(credits().filter(hasBase).map(c=>c.balAt.slice(0,10)).sort().pop())+') 이후부터 월별 증감이 쌓여요':hasAnyBase?(debt>=debtLast?'지난달 말보다 <b>'+won(debt-debtLast)+'원 늘었어요</b>':'지난달 말보다 <b>'+won(debtLast-debt)+'원 줄었어요</b>'):'카드별 「누적 미결제 이용금액」을 넣으면 실제 부채로 관리돼요')+
+    (proj.done?' · 새로 안 쓰면 <b>'+ymKo(proj.done)+'</b>에 정리돼요':'')+'</p></div>';
+  h+='<div class="metrics">'+[
+    metric("이번 달 신규 카드 사용",won(mf.use)+"원","기준시각 이후 사용분"),
+    metric("이번 달 카드대금 납부",won(mf.pay)+"원",""),
+    metric("결제 후 잔여 부채",won(Math.max(0,debt-nextBills))+"원","다음 결제 "+kw(nextBills)+"원 낸 뒤"),
+    metric("정리 예상 시점",proj.done?ymKo(proj.done):"3년 넘게 걸려요",finMode()==="card"?"선결제 포함 · 신규 소비 없을 때":"신규 소비 없을 때"),
+  ].join("")+'</div>';
+  /* 부채 추이 그래프 */
+  const hist=debtHistory(),fut=proj.pts.slice(1,13);
+  if(hist.length||fut.length)h+='<div class="card sec"><div class="chead"><h3>📉 카드 부채 감소 추이</h3><span class="sp"></span><em>실선 실제 · 점선 전망(신규 소비 없음)</em></div>'+debtChart(hist,fut)+'</div>';
+  /* 청구 캘린더 */
+  const months=[];for(let i=-1;i<12;i++)months.push(ymAdd(ym0,i));
+  const sch=cs.map(c=>({c,s:cardSchedule(c,months[0],months[months.length-1])}));
+  h+='<div class="card sec"><div class="chead"><h3>🗓 카드 청구 캘린더</h3><span class="sp"></span><em><span class="st over">확정</span> 카드사 금액 · <span class="st warn">추정</span> 자동 계산 · <span class="st fund">계획</span> 결제 예정 구매</em></div>';
+  if(!cs.length)h+='<div class="empty"><b>신용카드가 없어요</b>아래 카드 관리에서 추가해 주세요.</div>';
+  months.forEach(ym=>{
+    let tot=0,inst=0,plan=0;const rows=sch.map(o=>{const x=o.s[ym];if(!x)return "";if(!x.amt&&!x.plan&&x.kind!=="확정"&&!(x.bill&&x.bill.unpaid))return "";if(x.amt)tot+=x.amt;inst+=x.instP;plan+=x.plan;
+      const tag=x.kind==="확정"?'<span class="st over">확정</span>':x.kind==="추정"?'<span class="st warn">추정</span>':'<span class="st ok">기록 없음</span>';
+      const stt=x.status==="결제 완료"||x.status==="자동 결제"?'<span class="st ok">'+x.status+'</span>':x.status==="미결제"?'<span class="st over">미결제</span>':'<span class="st fund">'+x.status+'</span>';
+      return '<div class="rrow"><span>'+esc(o.c.name)+' · '+md(x.date)+' '+tag+' '+stt+(x.instP?' <small class="note" style="margin:0">할부 '+kw(x.instP)+'</small>':'')+(x.plan?' <small class="note" style="margin:0">+계획 '+kw(x.plan)+'</small>':'')+'</span>'+
+        '<b>'+(x.amt!=null?won(x.amt)+"원":"—")+' <button class="btn sm" data-act="billEdit" data-id="'+o.c.id+'" data-v="'+ym+'">입력</button>'+
+        (x.date<=addD(t,31)&&x.amt?' <button class="btn sm" data-act="billPaid" data-id="'+o.c.id+'" data-v="'+ym+'">'+(x.bill&&x.bill.paid?"↩ 완료 취소":x.status==="미결제"?"결제함":"결제 완료")+'</button>':'')+'</b></div>';}).join("");
+    const label=ym===ymAdd(ym0,-1)?"지난달 · 실제 결제":ym===ym0?"이번 달":ym===ymAdd(ym0,1)?"다음 달 · 예상":"";
+    if(!rows&&!label){h+='<div class="rrow" style="padding:6px 12px"><span class="note" style="margin:0">'+ymKo(ym)+' · 청구 예정 없음</span><b class="num">0원</b></div>';return;}
+    h+='<div class="li" style="'+(ym===ym0?"box-shadow:inset 0 0 0 2px var(--blue)":"")+'"><div class="chead" style="margin:0 0 4px"><b>'+ymKo(ym)+'</b>'+(label?'<em>'+label+'</em>':'')+'<span class="sp"></span><b class="num">합계 '+won(tot)+'원</b></div>'+
+      (rows||'<div class="note" style="margin:0">'+(ym<ym0?"기록된 결제가 없어요 — 카드사 금액을 알면 각 카드 [입력]으로 넣을 수 있어요 ("+cs.map(c=>'<button class="lmore" data-act="billEdit" data-id="'+c.id+'" data-v="'+ym+'">'+esc(c.name)+'</button>').join(" ")+")":"청구 예정 없음")+'</div>')+(inst||plan?'<div class="note" style="margin:2px 0 0">할부 '+won(inst)+'원 포함'+(plan?' · 결제 예정 구매 '+won(plan)+'원은 합계에 안 넣었어요':'')+'</div>':'')+'</div>';
+  });
+  h+='<p class="note">카드사 앱에서 본 청구금액을 [입력]하면 그 달은 <b>확정</b>으로 바뀌고 자동 계산보다 우선해요. 결제일이 지나면 자동이체로 낸 것으로 보고, 못 냈으면 [결제함] 대신 입력 창에서 미결제로 표시하세요.</p></div>';
+  /* 결제 예정 구매 */
+  const plans=S.items.filter(x=>x.status==="plan").sort((a,b)=>a.at<b.at?-1:1);
+  h+='<div class="card sec"><div class="chead"><h3>🛒 결제 예정 구매</h3><span class="sp"></span><em>결제하면 [결제 완료로 전환]</em></div>'+
+    (plans.length?plans.map(x=>{const ps=billParts(x);return '<div class="rrow"><span>'+esc(x.memo||catLabel(x.cat))+' · '+esc((cardOf(x.card)||{}).name||PAYK[x.pay])+(x.inst>1?' · '+x.inst+'개월'+(x.free?' 무이자':' 유이자'):'')+(ps.length?' · 첫 청구 '+md(ps[0].date):'')+'</span><b>'+won(x.amt)+'원 <button class="btn sm primary" data-act="planDone" data-id="'+x.id+'">결제 완료로 전환</button> <button class="btn sm" data-act="edit" data-id="'+x.id+'">수정</button></b></div>';}).join(""):'<div class="note">기록할 때 「결제 예정」을 고르면 여기에 모여요. 부채·소비에는 아직 안 들어가요.</div>')+'</div>';
+  /* 할부 상세 */
+  const inst=S.items.filter(x=>x.pay==="credit"&&x.inst>1&&x.status!=="plan").map(x=>{const ps=billParts(x),rem=ps.filter(p=>p.date>=t&&!p.payoff);const c=cardOf(x.card);return {x,ps,rem,c};}).filter(o=>o.rem.length||o.x.payoff).sort((a,b)=>a.x.at<b.x.at?1:-1);
+  h+='<div class="card sec"><div class="chead"><h3>📆 할부 상세</h3></div>'+(inst.length?inst.map(o=>{const x=o.x,paidN=x.inst-o.rem.length;
+    const base=o.c&&isBaseItem(x,o.c);
+    return '<div class="li"><div class="chead" style="margin:0"><b>'+esc(x.memo||catLabel(x.cat))+'</b><em>'+esc(o.c?o.c.name:"")+' · '+md(x.at.slice(0,10))+' 구매</em><span class="sp"></span><button class="btn sm" data-act="edit" data-id="'+x.id+'">수정</button></div>'+
+      '<div class="rrow"><span>총 '+won(x.amt)+'원 · '+x.inst+'개월 · '+(x.free?'무이자':'유이자 수수료 '+won(x.fee)+'원')+' · 첫 청구 '+md(o.ps[0].date)+'</span><b>'+(x.payoff?'중도 완납 ('+md(x.payoff)+')':paidN+'/'+x.inst+'회 납부 · 남은 '+o.rem.length+'회 '+won(o.rem.reduce((s,p)=>s+p.amt,0))+'원')+'</b></div>'+
+      (base?'<div class="note" style="margin:0">ⓘ 카드 기준 잔액에 이미 포함된 할부예요 — 부채에 다시 더하지 않고, 남은 회차만 청구 일정에 나눠 넣어요.</div>':'')+'</div>';}).join(""):'<div class="note">진행 중인 할부가 없어요.</div>')+'</div>';
+  /* 카드 관리 */
+  h+='<div class="card sec"><div class="chead"><h3>⚙️ 카드별 부채 정보</h3><span class="sp"></span><em>카드사 앱 기준으로 입력하세요</em></div>'+S.cards.map(c=>{const cr=c.kind==="credit";const d=cr?cardDebt(c):0;
+    return '<div class="li"><button class="x2" data-act="delCard" data-id="'+c.id+'" aria-label="카드 삭제">✕</button><div class="fgrid">'+
+    '<label>카드명<input class="inp" value="'+esc(c.name)+'" data-s="card:'+c.id+':name"></label>'+
+    '<label>종류<select class="inp" data-s="card:'+c.id+':kind"><option value="credit"'+(cr?" selected":"")+'>신용카드</option><option value="check"'+(!cr?" selected":"")+'>체크카드</option></select></label>'+
+    (cr?'<label>누적 미결제 이용금액<input class="inp m" inputmode="numeric" value="'+(c.bal!=null?won(c.bal):"")+'" placeholder="카드사 앱 금액" data-s="card:'+c.id+':bal"></label>'+
+      '<label>잔액 기준 일시<input class="inp" type="datetime-local" value="'+esc(c.balAt)+'" data-s="card:'+c.id+':balAt"></label>'+
+      '<label>카드 한도<input class="inp m" inputmode="numeric" value="'+(c.limit?won(c.limit):"")+'" data-s="card:'+c.id+':limit"></label>'+
+      '<label>매월 결제일<input class="inp m" inputmode="numeric" value="'+c.payDay+'" data-s="card:'+c.id+':payDay"></label>'+
+      '<label>이용 마감일 (0=말일)<input class="inp m" inputmode="numeric" value="'+c.cutDay+'" data-s="card:'+c.id+':cutDay"></label>'+
+      '<label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" '+(c.autoPay!==false?"checked":"")+' data-s="card:'+c.id+':autoPay"> 결제일에 자동이체</label>':'')+'</div>'+
+    (cr?'<p class="note">이용기간: '+cardPeriod(c)+' → 매월 '+c.payDay+'일 결제 · 지금 부채 <b>'+won(d)+'원</b>'+(c.limit?' · 한도 사용 '+Math.round(d/c.limit*100)+'%':'')+(hasBase(c)?' · '+esc(c.balAt.replace("T"," "))+' 이전 사용분은 잔액에 포함된 것으로 보고 다시 더하지 않아요.':'')+'</p>':'')+'</div>';}).join("")+
+    '<button class="addln" data-act="addCard">＋ 카드 추가</button></div>';
+  document.getElementById("cards").innerHTML=h;
+}
+function debtChart(hist,fut){
+  const pts=hist.map(p=>({ym:p.ym,a:p.debt,f:null}));
+  if(pts.length){pts[pts.length-1].f=pts[pts.length-1].a;}else if(fut.length)pts.push({ym:ymOf(today()),a:null,f:totalCardDebt()});
+  fut.forEach(p=>{if(p.ym>pts[pts.length-1].ym)pts.push({ym:p.ym,a:null,f:p.debt});});
+  if(pts.length<2)return '<div class="note">기록이 쌓이면 그래프가 그려져요.</div>';
+  const W=720,H=220,L=58,Rr=20,T=14,B=26,n=pts.length,max=Math.max(1,...pts.map(p=>Math.max(p.a||0,p.f||0)));
+  const x=i=>L+(W-L-Rr)*i/(n-1),y=v=>T+(H-T-B)*(1-v/max);
+  let g="";[0,.5,1].forEach(f=>{g+='<line x1="'+L+'" x2="'+(W-Rr)+'" y1="'+y(max*f)+'" y2="'+y(max*f)+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(y(max*f)+4)+'" text-anchor="end" font-size="11" fill="var(--muted)">'+kw(max*f)+'</text>';});
+  const line=k=>{let d="";pts.forEach((p,i)=>{if(p[k]==null)return;d+=(d?"L":"M")+x(i).toFixed(1)+" "+y(p[k]).toFixed(1);});return d;};
+  g+='<path d="'+line("f")+'" fill="none" stroke="var(--danger)" stroke-width="2.5" stroke-dasharray="6 5"/><path d="'+line("a")+'" fill="none" stroke="var(--danger)" stroke-width="3"/>';
+  const step=Math.max(1,Math.ceil(n/12));
+  pts.forEach((p,i)=>{if(i%step===0||i===n-1)g+='<text x="'+x(i)+'" y="'+(H-7)+'" text-anchor="middle" font-size="11" fill="var(--muted)">'+(+p.ym.slice(5))+'월</text>';
+    const v=p.a!=null?p.a:p.f;g+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="3.5" fill="var(--danger)" stroke="var(--card)" stroke-width="2"/><rect class="hit" x="'+(x(i)-(W-L-Rr)/(n-1)/2)+'" y="'+T+'" width="'+((W-L-Rr)/(n-1))+'" height="'+(H-T-B)+'" data-tip="'+esc(ymKo(p.ym)+(p.a!=null?" 실제 ":" 전망 ")+won(v)+"원")+'"/>';});
+  return '<div class="chartwrap"><svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="카드 부채 월별 추이">'+g+'</svg></div>';
+}
+/* 청구 입력 / 결제 처리 */
+function upsertBill(c,ym){let b=billOf(c,ym);if(!b){b={id:"b_"+c.id+"_"+ym,card:c.id,ym:ym,amt:null,paid:false,paidAmt:null,paidAt:"",unpaid:false,u:Date.now()};S.bills.push(b);}b.u=Date.now();return b;}
+Object.assign(ACT,{
+  billEdit(el){const c=cardOf(el.dataset.id),ym=el.dataset.v;if(!c)return;const b=billOf(c,ym);
+    const v=prompt(c.name+" "+ymKo(ym)+" 청구금액 (카드사 앱 기준)\n· 비우면 자동 계산으로 돌아가요\n· 미결제였다면 금액 뒤에 '미결제'라고 적어 주세요",b&&b.amt!=null?String(b.amt)+(b.unpaid?" 미결제":""):"");
+    if(v==null)return;const bb=upsertBill(c,ym);const num=String(v).replace(/[^\d]/g,"");bb.amt=num?+num:null;bb.unpaid=/미결제/.test(v);if(bb.unpaid)bb.paid=false;
+    save();renderAll();toast(num?ymKo(ym)+" "+c.name+" 확정 청구 "+won(+num)+"원":"자동 계산으로 돌렸어요");},
+  billPaid(el){const c=cardOf(el.dataset.id),ym=el.dataset.v;if(!c)return;const b=upsertBill(c,ym);
+    if(b.paid){b.paid=false;b.paidAmt=null;b.paidAt="";save();renderAll();toast("결제 완료를 취소했어요");return;}
+    const o=cardSchedule(c,ym,ym)[ym];const v=prompt(c.name+" "+ymKo(ym)+" 실제로 낸 금액",String(o&&o.amt||0));if(v==null)return;
+    b.paid=true;b.unpaid=false;b.paidAmt=+String(v).replace(/[^\d]/g,"")||0;b.paidAt=nowAt();save();renderAll();toast("✓ 결제 완료로 표시했어요 (부채에서 빠져요)");},
+  planDone(el){const x=S.items.find(i=>i.id===el.dataset.id);if(!x)return;
+    const v=prompt("실제 결제한 날짜·시간 (비우면 지금)",nowAt().replace("T"," "));if(v==null)return;
+    const m=/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(String(v).trim());x.at=m?m[1]+"T"+m[2]:nowAt();x.status="done";x.u=Date.now();save();renderAll();
+    toast("✓ 확정 소비로 바꿨어요. 카드 부채·청구 일정에 들어갔어요");showFeedback(x);}
+});
+</script>
+<script>
+"use strict";
+/* ====================== 관리 모드 · 월별 현금흐름 카드 (재정 탭) ====================== */
+function finModeCard(){
+  const m=finMode(),f=S.fin,debt=totalCardDebt(),inc=incomeAt(curKey());
+  let h='<div class="card" style="margin-bottom:14px"><div class="chead"><h3>🧭 재정 관리 모드</h3><span class="sp"></span><em>'+esc(MODES[m].d)+'</em></div><div class="seg3">'+
+    Object.keys(MODES).map(k=>'<button type="button" class="'+(m===k?"on":"")+'" data-act="setMode2" data-v="'+k+'">'+MODES[k].e+' '+MODES[k].n+'</button>').join("")+'</div>';
+  if(m==="card")h+='<div class="fgrid" style="margin-top:10px">'+moneyIn("fin:minLiving",minLiving(),"최소 생활비 (현금·체크로 쓰기)")+moneyIn("fin:cashBuffer",f.cashBuffer,"늘 남겨둘 현금")+'</div>'+
+    '<p class="note">필수 납부(카드대금·대출·보험·가족 생활비)와 최소 생활비를 먼저 확보하고, 남는 돈은 카드 <b>선결제</b>로 돌려 미결제 부채를 줄여요. 이 모드에서는 목표 저축을 잠시 멈추고, 생활비 예산은 최소 생활비로 맞춰져요. 새 소비는 신용카드 대신 체크카드·현금을 권해요.</p>';
+  if(m==="loan")h+='<div class="fgrid" style="margin-top:10px">'+moneyIn("fin:loanExtra",f.loanExtra,"매달 추가 원금 상환액")+'</div><p class="note">남아 있는 첫 번째 대출에 매달 더 갚는 것으로 계산해요. 생활비 예산은 그만큼 줄어요.</p>';
+  if(m!=="card"&&debt>0&&inc&&debt>inc*0.5)h+='<div class="alert warn" style="margin-top:10px"><span>💡</span><div>카드 부채가 <b>'+won(debt)+'원</b>으로 월 실수령의 '+Math.round(debt/inc*100)+'%예요. <b>카드 부채 정리 모드</b>를 쓰면 저축보다 부채 감소를 먼저 계산해요.</div></div>';
+  return h+'</div>';
+}
+function cashPlanCard(){
+  const cp=cashPlan(12),w=cashWarnings(cp);
+  let h='<div class="card sec"><div class="chead"><h3>📅 월별 현금흐름 (입출금 기준)</h3><span class="sp"></span><em>급여일 '+S.startDay+'일 기준 · '+MODES[cp.mode].n+'</em></div>';
+  if(!cp.known)return h+'<div class="note" style="margin-top:0">위 「실제 현금흐름」에 지금 가진 현금(통장 잔액)을 넣으면 12개월 현금흐름을 계산해요.</div></div>';
+  h+=w.map(x=>'<div class="alert bad" style="margin-bottom:6px"><span>⚠️</span><div>'+x+'</div></div>').join("");
+  h+='<div style="overflow-x:auto"><table class="cftab"><thead><tr><th>기간</th><th>시작 현금</th><th>+ 실수령</th><th>− 카드대금</th><th>− 대출</th><th>− 보험·고정비</th><th>− 가족 생활비</th><th>− 생활비(현금·체크)</th><th>− 저축·적립</th>'+(cp.mode==="card"?'<th>− 카드 선결제</th>':'')+'<th>= 기간 말 현금</th>'+(cp.mode==="card"?'<th>남은 카드 부채</th>':'')+'</tr></thead><tbody>'+
+    cp.rows.map(r=>'<tr class="'+(r.end<0||(r.payday!=null&&r.payday<0)?"neg":"")+'"><td>'+esc(r.label)+'</td><td>'+kw(r.start)+'</td><td>'+(r.income?kw(r.income):"")+'</td><td>'+(r.cards?kw(r.cards):"")+'</td><td>'+(r.loans?kw(r.loans):"")+'</td><td>'+(r.fixed?kw(r.fixed):"")+'</td><td>'+(r.family?kw(r.family):"")+'</td><td>'+kw(r.living)+'</td><td>'+(r.save?kw(r.save):"")+'</td>'+
+      (cp.mode==="card"?'<td>'+(r.prepay?kw(r.prepay):"")+'</td>':'')+'<td><b>'+kw(r.end)+'</b></td>'+(cp.mode==="card"?'<td>'+(r.debtAfter!=null?kw(r.debtAfter):"")+'</td>':'')+'</tr>').join("")+'</tbody></table></div>'+
+    '<p class="note">입출금 기준이에요. 신용카드로 쓴 생활비는 쓴 달이 아니라 <b>카드대금으로 결제일에 한 번만</b> 빠져요(가계부와 중복 차감 안 함). 앞으로의 생활비는 현금·체크로 쓴다고 보고 계산했어요. 카드대금은 청구 캘린더(확정 > 추정) 금액을 써요.</p></div>';
+  return h;
+}
+Object.assign(ACT,{setMode2(el){const v=el.dataset.v;if(!MODES[v])return;S.fin.mode=v;if(v==="card"&&!S.fin.minLiving)S.fin.minLiving=minLiving();save();renderAll();toast(MODES[v].e+" "+MODES[v].n+" 모드로 바꿨어요");}});
+
+/* ====================== 개인 초기 등록 파일 가져오기 (병합) ======================
+   형식: {app:"hyein-spend-patch", v:1, cards:[...], bills:[...], items:[...], fin:{...}}
+   - 이 파일은 사이트 코드와 따로, 내 기기에서만 가져와요. 기존 기록은 지우지 않고 합쳐요. */
+function applyPatch(d){
+  const cards=Array.isArray(d.cards)?d.cards:[],bills=Array.isArray(d.bills)?d.bills:[],items=Array.isArray(d.items)?d.items:[],fin=d.fin||{};
+  const lines=[];cards.forEach(c=>lines.push("· 카드 "+c.name+(c.bal!=null?" 미결제 "+won(c.bal)+"원":"")));
+  bills.forEach(b=>lines.push("· "+b.card+" "+b.ym+" 청구 "+won(b.amt)+"원 (확정)"));
+  items.forEach(x=>lines.push("· "+(x.status==="plan"?"결제 예정 ":"")+(x.memo||"")+" "+won(x.amt)+"원"+(x.inst>1?" "+x.inst+"개월":"")));
+  if(fin.account)lines.push("· 보유 현금 "+won(fin.account.bal)+"원");
+  (fin.fixed||[]).forEach(x=>lines.push("· 고정비 "+x.name+" "+won(x.amt)+"원 매월 "+x.day+"일"));
+  if(fin.startDay)lines.push("· 급여일 매월 "+fin.startDay+"일");if(fin.loanDay)lines.push("· 대출 납부일 매월 "+fin.loanDay+"일");
+  if(!confirm("아래 내용을 지금 기록에 더할까요? (기존 기록은 그대로 둬요)\n\n"+lines.join("\n")))return;
+  snapshotNow("초기 등록 전");const now=Date.now();let nC=0,nB=0,nI=0;
+  const idByName={};
+  cards.forEach(pc=>{let c=S.cards.find(x=>x.name.trim()===String(pc.name).trim()&&x.kind===(pc.kind||"credit"));
+    if(!c){c={id:"c_"+uid(),name:String(pc.name).slice(0,20),kind:pc.kind==="check"?"check":"credit",payDay:14,cutDay:0,limit:0,bal:null,balAt:"",autoPay:true};S.cards.push(c);nC++;}
+    ["payDay","cutDay","limit","bal","balAt","autoPay"].forEach(k=>{if(pc[k]!==undefined)c[k]=pc[k];});idByName[c.name]=c.id;});
+  const cid=n=>idByName[n]||(S.cards.find(c=>c.name===n)||{}).id||"";
+  bills.forEach(pb=>{const c=cardOf(cid(pb.card));if(!c)return;const b=upsertBill(c,pb.ym);if(pb.amt!=null)b.amt=+pb.amt;if(pb.paid){b.paid=true;b.paidAmt=pb.paidAmt!=null?+pb.paidAmt:b.amt;b.paidAt=pb.paidAt||nowAt();}nB++;});
+  items.forEach(px=>{const id=String(px.id||uid());if(S.items.some(x=>x.id===id))return;
+    const it=cleanItem(Object.assign({},px,{id:id,u:now,card:cid(px.cardName||"")||px.card,at:px.at||nowAt()}),S);if(it){S.items.push(it);delete S.del[id];nI++;}});
+  if(fin.account){S.fin.account={bal:Math.round(+fin.account.bal||0),at:fin.account.at||nowAt()};}
+  if(fin.startDay){const n=+fin.startDay;if(n>=1&&n<=28)S.startDay=n;}
+  if(fin.loanDay)S.fin.loans.forEach(l=>{l.day=+fin.loanDay;});
+  (fin.fixed||[]).forEach(px=>{let x=S.fin.fixed.find(o=>o.name===px.name);
+    if(!x){x={id:"f_"+uid(),name:px.name,type:"other",cat:"fixed.ins",amt:0,day:25,from:curKey(),until:"",pay:"transfer",card:"",auto:true,done:[]};S.fin.fixed.push(x);}
+    Object.assign(x,{type:FIXT[px.type]?px.type:x.type,cat:(FIXT[px.type]||FIXT.other).cat,amt:+px.amt||0,day:+px.day||x.day,from:px.from||x.from,pay:px.pay||x.pay,auto:px.auto!==false});});
+  /* 잔액 기준이 없는 다른 신용카드(예: 처음 만든 '내 신용카드')로 적어 둔 기준시각 전 사용분은
+     새로 넣은 카드 잔액에 이미 들어 있을 가능성이 커서, 확인 후 '기존 잔액에 포함'으로 표시해요 */
+  const balAts=S.cards.filter(c=>c.kind==="credit"&&hasBase(c)).map(c=>c.balAt).sort();
+  if(balAts.length){const first=balAts[0];
+    const orphan=S.items.filter(x=>x.pay==="credit"&&x.status!=="plan"&&!x.inBase&&x.at<first&&!hasBase(cardOf(x.card)||{}));
+    if(orphan.length&&confirm("잔액 기준이 없는 카드로 적어 둔 "+first.slice(0,10)+" 전 신용카드 기록이 "+orphan.length+"건("+won(orphan.reduce((s,x)=>s+net(x),0))+"원) 있어요.\n방금 넣은 카드 잔액에 이미 포함된 사용분으로 표시할까요?\n(가계부 소비 기록은 그대로 두고, 카드 부채·청구에서만 빼요)")){
+      orphan.forEach(x=>{x.inBase=true;x.u=now;});}}
+  S.fin=normFin(S.fin,S.goal);
+  save();genFixed();renderAll();
+  toast("✓ 초기 등록을 반영했어요 · 카드 "+cards.length+"장, 청구 "+nB+"건, 기록 "+nI+"건");
+}
 </script>
 <script>
 "use strict";
