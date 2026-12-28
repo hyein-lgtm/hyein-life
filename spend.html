@@ -719,9 +719,9 @@ function norm(d){
   if(Array.isArray(d.cards))s.cards=d.cards.filter(c=>c&&c.id).map(c=>({id:String(c.id),name:String(c.name||"카드").slice(0,20),kind:c.kind==="check"?"check":"credit",
     payDay:Math.min(28,Math.max(0,posInt(c.payDay,14))),cutDay:Math.min(31,Math.max(0,posInt(c.cutDay,0))),
     limit:posInt(c.limit,0),bal:(c.bal===null||c.bal===undefined||c.bal==="")?null:posInt(c.bal,0),
-    balAt:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(c.balAt||""))?c.balAt:"",autoPay:c.autoPay!==false,first:isD(c.first)?c.first:""}));
+    balAt:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(c.balAt||""))?c.balAt:"",autoPay:c.autoPay!==false,first:isD(c.first)?c.first:"",balMs:+c.balMs||0}));
   s.bills=(Array.isArray(d.bills)?d.bills:[]).filter(b=>b&&b.card&&/^\d{4}-\d{2}$/.test(b.ym)).map(b=>({id:String(b.id||("b_"+b.card+"_"+b.ym)),card:String(b.card),ym:b.ym,
-    amt:(b.amt===null||b.amt===undefined||b.amt==="")?null:posInt(b.amt,0),paid:!!b.paid,paidAmt:(b.paidAmt==null)?null:posInt(b.paidAmt,0),paidAt:String(b.paidAt||""),unpaid:!!b.unpaid,u:+b.u||0}));
+    amt:(b.amt===null||b.amt===undefined||b.amt==="")?null:posInt(b.amt,0),paid:!!b.paid,paidAmt:(b.paidAmt==null)?null:posInt(b.paidAmt,0),paidAt:String(b.paidAt||""),unpaid:!!b.unpaid,u:+b.u||0,paidMs:+b.paidMs||0}));
   ["templates","rules"].forEach(k=>{if(Array.isArray(d[k]))s[k]=d[k].filter(t=>t&&t.id);});
   s.rules=s.rules.map(r=>Object.assign({on:true,done:[]},r,{day:Math.min(31,Math.max(1,posInt(r.day,1))),done:Array.isArray(r.done)?r.done:[]}));
   s.goal={year:(d.goal&&posInt(d.goal.year,2030))||2030};
@@ -1447,8 +1447,8 @@ function setField(el){
   let rerender=true;
   if(kind==="b"){const b=S.buckets.find(x=>x.id===id);if(!b)return;if(key==="amt")b.amt=money(val);else if(key==="name")b.name=String(val).slice(0,20)||b.name;else if(key==="fund")b.fund=!!val;}
   else if(kind==="card"){const c=S.cards.find(x=>x.id===id);if(!c)return;
-    if(key==="bal"){const n=String(val).replace(/[^\d]/g,"");c.bal=n?+n:null;if(c.bal!=null&&!c.balAt)c.balAt=nowAt();}
-    else if(key==="balAt")c.balAt=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)?val.slice(0,16):"";
+    if(key==="bal"){const n=String(val).replace(/[^\d]/g,"");c.bal=n?+n:null;if(c.bal!=null&&!c.balAt)c.balAt=nowAt();c.balMs=Date.now();}
+    else if(key==="balAt"){c.balAt=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)?val.slice(0,16):"";c.balMs=Date.now();}
     else if(key==="limit")c.limit=money(val);else if(key==="autoPay")c.autoPay=!!val;
     else if(key==="name")c.name=String(val).slice(0,20)||c.name;else if(key==="kind"){c.kind=val==="check"?"check":"credit";S.items.forEach(x=>{if(x.card===c.id&&x.pay!==c.kind){x.pay=c.kind;if(c.kind==="check")x.inst=1;}});}
     else if(key==="first")c.first=isD(val)?val:"";else if(key==="payDay")c.payDay=Math.min(28,Math.max(1,money(val)||14));else if(key==="cutDay")c.cutDay=Math.min(31,money(val));}
@@ -1664,7 +1664,7 @@ function normFin(f,goal){
   s.emergTarget=posInt(f.emergTarget,0);s.emergNow=posInt(f.emergNow,0);
   s.savedBase=posInt(f.savedBase!=null?f.savedBase:(goal&&goal.saveBase),0);s.savedAt=isD(f.savedAt)?f.savedAt:(goal&&isD(goal.saveAt)?goal.saveAt:"");
   if(!s.save.length&&goal&&goal.saveMonthly)s.save=[{from:"2026-12",amt:posInt(goal.saveMonthly,0)}];
-  const a=f.account||{};s.account={bal:Math.round(+a.bal||0),at:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(a.at||""))?a.at:""};
+  const a=f.account||{};s.account={bal:Math.round(+a.bal||0),at:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(a.at||""))?a.at:"",ms:+a.ms||0};
   const sc=f.scen||{};s.scen={low:posInt(sc.low,0),mid:posInt(sc.mid,0),high:posInt(sc.high,0)};
   s.rate=Math.max(0,Math.min(20,+f.rate||0));s.emergSeparate=f.emergSeparate!==false;
   s.mode=["save","card","loan"].includes(f.mode)?f.mode:"save";s.minLiving=posInt(f.minLiving,0);s.loanExtra=posInt(f.loanExtra,0);s.cashBuffer=f.cashBuffer==null?300000:posInt(f.cashBuffer,300000);
@@ -1751,8 +1751,8 @@ function cashflow(){
   let est=null;
   if(a.at){
     const since=a.at;
-    const out=sum(S.items.filter(x=>x.at>since&&x.at.slice(0,10)<=t&&outAcc(x)));
-    let billed=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(paidIn(o,since,t))billed+=o.paid;}));
+    const out=sum(S.items.filter(x=>afterTs(x.at,x.u,since,a.ms)&&x.at.slice(0,10)<=t&&outAcc(x)));
+    let billed=0;sch.forEach(s=>Object.values(s).forEach(o=>{if(paidIn(o,since,t,a.ms))billed+=o.paid;}));
     let inc=0;for(let d=addD(since.slice(0,10),1);d<=t;d=addD(d,1)){if(pd(d).getDate()===S.startDay){inc+=incomeAt(ymOf(d))+bonusAt(ymOf(d));}}
     est=a.bal-out-billed+inc;
   }
@@ -1967,8 +1967,8 @@ function setFin(el,kind,id,key,val){
     if(key==="name")l.name=String(val).slice(0,20)||l.name;else if(key==="first")l.first=isD(val)?val:"";else if(key==="asOf")l.asOf=isD(val)?val:"";else if(key==="auto")l.auto=!!val;else if(key==="day")l.day=Math.min(31,Math.max(1,money(val)||1));else l[key]=money(val);}
   else if(kind==="fb"){const b=f.bonuses.find(o=>o.id===id);if(!b)return;if(key==="amt")b.amt=money(val);else if(key==="ym"){if(/^\d{4}-\d{2}$/.test(val))b.ym=val;}else b.name=String(val).slice(0,20);}
   else if(kind==="fin"){
-    if(id==="accBal"){f.account.bal=Math.round(+String(val).replace(/[^\d-]/g,""))||0;if(!f.account.at)f.account.at=nowAt();}
-    else if(id==="accAt")f.account.at=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)?val.slice(0,16):"";
+    if(id==="accBal"){f.account.bal=Math.round(+String(val).replace(/[^\d-]/g,""))||0;if(!f.account.at)f.account.at=nowAt();f.account.ms=Date.now();}
+    else if(id==="accAt"){f.account.at=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(val)?val.slice(0,16):"";f.account.ms=Date.now();}
     else if(id==="payStart"){if(/^\d{4}-\d{2}$/.test(val))f.payStart=val;}
     else if(id==="rate")f.rate=Math.max(0,Math.min(20,parseFloat(val)||0));
     else if(id==="auto"||id==="emergSeparate")f[id]=!!val;
@@ -1989,7 +1989,7 @@ function setFin(el,kind,id,key,val){
   const n=genFixed();if(n)toast("🏠 고정비·대출 "+n+"건을 납부일 기준으로 기록했어요");
 }
 Object.assign(ACT,{
-  accNow(){const el=document.querySelector('[data-s="fin:accBal"]');S.fin.account.bal=Math.round(+String(el?el.value:0).replace(/[^\d-]/g,""))||0;S.fin.account.at=nowAt();save();renderAll();toast("지금 잔액으로 저장했어요");},
+  accNow(){const el=document.querySelector('[data-s="fin:accBal"]');S.fin.account.bal=Math.round(+String(el?el.value:0).replace(/[^\d-]/g,""))||0;S.fin.account.at=nowAt();S.fin.account.ms=Date.now();save();renderAll();toast("지금 잔액으로 저장했어요");},
   fhAdd(el){const name=el.dataset.v;const ym=prompt("몇 월부터 바꿀까요? (예: 2027-03)",ymAdd(curKey(),1));if(!ym||!/^\d{4}-\d{2}$/.test(ym.trim())){if(ym)toast("2027-03 처럼 적어주세요");return;}
     const v=prompt(ymKo(ym.trim())+"부터 금액",String(valAt(S.fin[name],ym.trim())));if(v==null)return;const amt=Math.max(0,Math.round(+String(v).replace(/[^\d]/g,""))||0);
     const h=S.fin[name],e=h.find(x=>x.from===ym.trim());if(e)e.amt=amt;else{h.push({from:ym.trim(),amt:amt});h.sort((a,b)=>a.from<b.from?-1:1);}save();renderAll();toast(ymKo(ym.trim())+"부터 "+won(amt)+"원으로 반영했어요");},
@@ -2201,12 +2201,14 @@ function billParts(x){
 }
 function allParts(){return S.items.filter(x=>x.pay==="credit"&&x.status!=="plan"&&!x.inBase&&flowOf(x)!=="exclude").flatMap(billParts).filter(p=>!p.payoff);}
 function hasBase(c){return c.bal!=null&&!!c.balAt;}
-function isBaseItem(x,c){return hasBase(c)&&(x.inBase||x.at<c.balAt);}
+function isBaseItem(x,c){return hasBase(c)&&(x.inBase||!afterTs(x.at,x.u,c.balAt,c.balMs));}
 /* 직접 결제 완료로 체크한 청구는 실제로 낸 날, 아니면 결제일 */
 function paidDay(o){return o.bill&&o.bill.paid&&o.bill.paidAt?o.bill.paidAt.slice(0,10):o.date;}
 /* since(기준 시각) 이후 ~ until(날짜)까지 낸 결제인지: 직접 체크한 건 시각까지 비교 */
-function paidIn(o,since,until){const d=paidDay(o);if(d>until)return false;
-  if(o.bill&&o.bill.paid&&o.bill.paidAt&&o.bill.paidAt.length>10&&since.length>10)return o.bill.paidAt.slice(0,16)>since.slice(0,16);return d>since.slice(0,10);}
+/* 기준 시각(잔액 입력) 뒤에 일어난 일인지: 분까지 같으면 실제 저장한 순서(ms)로 가려요 */
+function afterTs(at,ms,since,sinceMs){const a=String(at).slice(0,16),s=String(since).slice(0,16);if(a!==s)return a>s;return sinceMs?(+ms||0)>sinceMs:true;}
+function paidIn(o,since,until,sinceMs){const d=paidDay(o);if(d>until)return false;
+  if(o.bill&&o.bill.paid&&o.bill.paidAt&&o.bill.paidAt.length>10&&since.length>10)return afterTs(o.bill.paidAt,o.bill.paidMs,since,sinceMs);return d>since.slice(0,10);}
 function billOf(c,ym){return S.bills.find(b=>b.card===c.id&&b.ym===ym)||null;}
 /* 카드 한 장의 월별 청구 일정 */
 function cardSchedule(c,fromYm,toYm){
@@ -2251,7 +2253,7 @@ function cardDebt(c,atDay){
   if(hasBase(c)){
     const charges=items.filter(x=>!isBaseItem(x,c)&&x.at.slice(0,10)<=atDay).reduce((s,x)=>s+net(x)+feeOf(x),0);
     const sch=cardSchedule(c,ymOf(c.balAt),ymAdd(ymOf(atDay),3));
-    const pays=Object.values(sch).filter(o=>paidIn(o,c.balAt,atDay)).reduce((s,o)=>s+o.paid,0);
+    const pays=Object.values(sch).filter(o=>paidIn(o,c.balAt,atDay,c.balMs)).reduce((s,o)=>s+o.paid,0);
     const payoffs=items.filter(x=>x.payoff&&x.payoff>c.balAt.slice(0,10)&&x.payoff<=atDay).reduce((s,x)=>s+billParts(x).filter(p=>p.payoff).reduce((a,p)=>a+p.amt,0),0);
     return Math.max(0,c.bal+charges-pays-payoffs);
   }
@@ -2436,7 +2438,7 @@ Object.assign(ACT,{
   billPaid(el){const c=cardOf(el.dataset.id),ym=el.dataset.v;if(!c)return;const b=upsertBill(c,ym);
     if(b.paid){b.paid=false;b.paidAmt=null;b.paidAt="";save();renderAll();toast("결제 완료를 취소했어요");return;}
     const o=cardSchedule(c,ym,ym)[ym];const v=prompt(c.name+" "+ymKo(ym)+" 실제로 낸 금액",String(o&&o.amt||0));if(v==null)return;
-    b.paid=true;b.unpaid=false;b.paidAmt=+String(v).replace(/[^\d]/g,"")||0;b.paidAt=nowAt();save();renderAll();toast("✓ 결제 완료로 표시했어요 (부채에서 빠져요)");},
+    b.paid=true;b.unpaid=false;b.paidAmt=+String(v).replace(/[^\d]/g,"")||0;b.paidAt=nowAt();b.paidMs=Date.now();save();renderAll();toast("✓ 결제 완료로 표시했어요 (부채에서 빠져요)");},
   planDone(el){const x=S.items.find(i=>i.id===el.dataset.id);if(!x)return;
     const v=prompt("실제 결제한 날짜·시간 (비우면 지금)",nowAt().replace("T"," "));if(v==null)return;
     const m=/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/.exec(String(v).trim());x.at=m?m[1]+"T"+m[2]:nowAt();x.status="done";x.u=Date.now();save();renderAll();
@@ -3136,7 +3138,7 @@ function paySave(key){
   const amt=isL?pP+pI:readMoney("payAmt");
   const dv=(document.getElementById("payDate")||{}).value,date=isD(dv)?dv:today();
   const mo=(+o.ym.slice(5,7))+"월분";
-  if(o.kind==="card"){const c=cardOf(o.id);const b=upsertBill(c,o.ym);b.paid=amt>0;b.paidAmt=amt;b.paidAt=atOf(date);b.unpaid=amt===0;b.u=Date.now();}
+  if(o.kind==="card"){const c=cardOf(o.id);const b=upsertBill(c,o.ym);b.paid=amt>0;b.paidAmt=amt;b.paidAt=atOf(date);b.paidMs=Date.now();b.unpaid=amt===0;b.u=Date.now();}
   else if(o.kind==="loan"){const l=S.fin.loans.find(x=>x.id===o.id);if(!l)return;
     dropRecs(linkedRecs("loan",l.id,o.ym,o.date));
     const i=pI,p=pP;   /* 입력한 실제 원금만 잔액에서 빼고, 이자는 빼지 않아요 */
