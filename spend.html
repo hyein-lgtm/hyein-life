@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<!-- 이 페이지는 어떤 외부 서버로도 데이터를 보낼 수 없어요 (connect-src https://www.googleapis.com https://accounts.google.com, form-action 'none') -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; connect-src https://www.googleapis.com https://accounts.google.com; form-action 'none'; frame-src https://accounts.google.com; base-uri 'none'; object-src 'none'">
+<!-- 이 페이지는 어떤 외부 서버로도 데이터를 보낼 수 없어요 (connect-src https://www.googleapis.com https://accounts.google.com https://*.supabase.co, form-action 'none') -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://accounts.google.com; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob:; connect-src https://www.googleapis.com https://accounts.google.com https://*.supabase.co; form-action 'none'; frame-src https://accounts.google.com; base-uri 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#2563eb">
@@ -683,7 +683,7 @@ function blank(){return {v:2,items:[],cats:defCats(),buckets:JSON.parse(JSON.str
   goal:{year:2030},fin:null,
   fundBase:{},carry:true,dayMode:"auto",dayManual:30000,high:100000,
   startDay:10,practiceStart:DEF_PRACTICE,officialStart:DEF_OFFICIAL,
-  mode:"period",tab:"home",rp:"month",trend:"day",migratedAt:"",migratedFrom:0,mt:0,del:{},bills:[]};}
+  mode:"period",tab:"home",rp:"month",trend:"day",migratedAt:"",migratedFrom:0,mt:0,del:{},bills:[],smsHold:[],smsApplied:{},merch:{}};}
 
 /* ---------- 정리(검증) ---------- */
 const isD=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||""));
@@ -719,7 +719,8 @@ function norm(d){
   if(Array.isArray(d.cards))s.cards=d.cards.filter(c=>c&&c.id).map(c=>({id:String(c.id),name:String(c.name||"카드").slice(0,20),kind:c.kind==="check"?"check":"credit",
     payDay:Math.min(28,Math.max(0,posInt(c.payDay,14))),cutDay:Math.min(31,Math.max(0,posInt(c.cutDay,0))),
     limit:posInt(c.limit,0),bal:(c.bal===null||c.bal===undefined||c.bal==="")?null:posInt(c.bal,0),
-    balAt:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(c.balAt||""))?c.balAt:"",autoPay:c.autoPay!==false,first:isD(c.first)?c.first:"",balMs:+c.balMs||0}));
+    balAt:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(c.balAt||""))?c.balAt:"",autoPay:c.autoPay!==false,first:isD(c.first)?c.first:"",balMs:+c.balMs||0,
+    sms:/^[a-z]{2,10}$/.test(String(c.sms||""))?c.sms:"",last4:/^[0-9*]{4}$/.test(String(c.last4||""))?c.last4:"",smsCum:c.smsCum==null||c.smsCum===""?null:Math.round(+c.smsCum)||0,smsCumAt:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(c.smsCumAt||""))?c.smsCumAt:""}));
   s.bills=(Array.isArray(d.bills)?d.bills:[]).filter(b=>b&&b.card&&/^\d{4}-\d{2}$/.test(b.ym)).map(b=>({id:String(b.id||("b_"+b.card+"_"+b.ym)),card:String(b.card),ym:b.ym,
     amt:(b.amt===null||b.amt===undefined||b.amt==="")?null:posInt(b.amt,0),paid:!!b.paid,paidAmt:(b.paidAmt==null)?null:posInt(b.paidAmt,0),paidAt:String(b.paidAt||""),unpaid:!!b.unpaid,u:+b.u||0,paidMs:+b.paidMs||0}));
   ["templates","rules"].forEach(k=>{if(Array.isArray(d[k]))s[k]=d[k].filter(t=>t&&t.id);});
@@ -736,6 +737,10 @@ function norm(d){
   s.migratedAt=String(d.migratedAt||"");s.migratedFrom=posInt(d.migratedFrom,0);s.mt=+d.mt||0;
   s.del={};const cut=Date.now()-150*864e5;if(d.del&&typeof d.del==="object")Object.keys(d.del).forEach(k=>{const v=+d.del[k];if(v>cut)s.del[k]=v;});
   s.items=(Array.isArray(d.items)?d.items:[]).map(x=>cleanItem(x,s)).filter(Boolean);
+  /* 아이폰 카드 문자 연동: 카드를 못 찾은 문자, 적용한 취소, 가맹점별로 고친 분류 */
+  s.smsHold=(Array.isArray(d.smsHold)?d.smsHold:[]).filter(h=>h&&h.id&&h.amount>0).slice(-200);
+  s.smsApplied={};if(d.smsApplied&&typeof d.smsApplied==="object")Object.keys(d.smsApplied).slice(-800).forEach(k=>{s.smsApplied[k]=+d.smsApplied[k]||1;});
+  s.merch={};if(d.merch&&typeof d.merch==="object")Object.keys(d.merch).slice(-500).forEach(k=>{if(typeof d.merch[k]==="string")s.merch[k.slice(0,40)]=d.merch[k];});
   return s;
 }
 /* ---------- v1 → v2 이전 ---------- */
@@ -2923,7 +2928,7 @@ function settingsHtml(open){
   const o=k=>open.includes(k);
   return secH("income","wallet","소득 및 고정비","실수령 · 급여일 · 고정비 · 저축",a,o("income"))+secH("budget","target","생활비 예산","카테고리 예산 · 하루 목표 · 기간",b,o("budget"))+
     secH("cards","card","카드 및 대출","카드 잔액 · 결제일 · 대출",c,o("cards"))+secH("cats","tag","카테고리 관리","대분류 · 소분류",d,o("cats"))+
-    secH("repeat","repeat","반복 지출","자동 등록 · 템플릿",e,o("repeat"))+secH("data","db","데이터 백업 및 동기화","구글 드라이브 · JSON · CSV",g,o("data"));
+    secH("repeat","repeat","반복 지출","자동 등록 · 템플릿",e,o("repeat"))+(typeof cloudHtml==="function"?secH("iphone","card","아이폰 카드 문자 연동",(S.smsHold.length?"확인 필요 "+S.smsHold.length+"건 · ":"")+"로그인 · 단축어 토큰 · 등록 기록",cloudHtml(),o("iphone")):"")+secH("data","db","데이터 백업 및 동기화","구글 드라이브 · JSON · CSV",g,o("data"));
 }
 function openSettings(sec){openSheet("set","설정",settingsHtml(sec?[sec]:[]));}
 
@@ -3228,6 +3233,351 @@ Object.assign(ACT,{
 </script>
 <script>
 "use strict";
+/* =====================================================================
+   아이폰 카드 문자 연동 + 클라우드(Supabase) 동기화
+   · 접속 정보(프로젝트 주소·공개 키·로그인 세션)는 이 기기 localStorage에만 — 소스코드·백업 파일에 넣지 않아요
+   · 서버에는 (1) 기기에서 잠금 비밀번호로 암호화한 전체 데이터, (2) 단축어가 보낸 문자에서 뽑은 값만 있어요
+   · 받은 카드 내역은 앱이 가져와 소비 기록으로 만든 뒤 서버에서 바로 지워요
+   ===================================================================== */
+const SB_KEY="hyein_spend_cloud";
+let SB=(()=>{try{return JSON.parse(localStorage.getItem(SB_KEY))||{};}catch(e){return {};}})();
+let SBUI={token:"",log:null,tokens:null,busy:false,msg:""};
+function sbSave(){try{localStorage.setItem(SB_KEY,JSON.stringify(SB));}catch(e){}}
+function sbConf(){return !!(SB.url&&SB.key);}
+function sbAuthed(){return !!(sbConf()&&SB.rt&&SB.uid);}
+function sbBase(){return String(SB.url||"").replace(/\/+$/,"");}
+async function sbRaw(path,o){o=o||{};const h=Object.assign({apikey:SB.key},o.headers||{});
+  if(o.auth!==false&&SB.at)h.Authorization="Bearer "+SB.at;if(o.body&&!h["Content-Type"])h["Content-Type"]="application/json";
+  return fetch(sbBase()+path,{method:o.method||"GET",headers:h,body:o.body});}
+function sbSess(j){SB.at=j.access_token||"";SB.rt=j.refresh_token||SB.rt;SB.exp=Date.now()+((+j.expires_in||3600)*1000);
+  if(j.user){SB.uid=j.user.id;SB.email=j.user.email||SB.email;}sbSave();}
+async function sbErr(r){let m="";try{const j=await r.json();m=j.msg||j.message||j.error_description||j.error||"";}catch(e){}return new Error((m||"서버 응답 오류")+" ("+r.status+")");}
+async function sbToken(){
+  if(!sbAuthed())throw new Error("로그인이 필요해요");
+  if(SB.at&&SB.exp>Date.now()+60000)return;
+  const r=await sbRaw("/auth/v1/token?grant_type=refresh_token",{method:"POST",auth:false,body:JSON.stringify({refresh_token:SB.rt})});
+  if(!r.ok){if(r.status===400||r.status===401){SB.at="";SB.rt="";sbSave();}throw new Error("로그인이 만료됐어요. 설정에서 다시 로그인해 주세요");}
+  sbSess(await r.json());
+}
+async function sbApi(path,o){
+  await sbToken();let r=await sbRaw(path,o);
+  if(r.status===401){SB.exp=0;await sbToken();r=await sbRaw(path,o);}
+  if(!r.ok)throw await sbErr(r);
+  const t=await r.text();return t?JSON.parse(t):null;
+}
+const sbRpc=(fn,args)=>sbApi("/rest/v1/rpc/"+fn,{method:"POST",body:JSON.stringify(args||{})});
+
+/* ---------- 시간: 서버(UTC) → 한국 시각 'YYYY-MM-DDTHH:MM' ---------- */
+const KST=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+function kstAt(iso){const d=new Date(iso);if(isNaN(d))return nowAt();return KST.format(d).replace(" ","T").slice(0,16);}
+
+/* ---------- 가맹점 → 분류 ---------- */
+const BRANDS={shinhan:["신한","신한"],samsung:["삼성","삼성"],kb:["KB국민","국민|KB"],hyundai:["현대","현대"],lotte:["롯데","롯데"],hana:["하나","하나"],woori:["우리","우리"],bc:["BC","BC|비씨"],nh:["NH농협","농협|NH"]};
+const MERCH_RULES=[
+ ["subs.subs",/넷플릭스|netflix|유튜브|youtube|스포티파이|spotify|멜론|지니뮤직|티빙|tving|웨이브|wavve|디즈니|disney|왓챠|watcha|쿠팡와우|와우멤버|icloud|apple\.com\/bill|애플뮤직|chatgpt|openai|anthropic|claude|네이버플러스|밀리의서재|리디|구독/i],
+ ["food.delivery",/배달의민족|우아한형제|배민|쿠팡이츠|요기요|땡겨요/i],
+ ["food.cafe",/스타벅스|starbucks|커피|coffee|카페|cafe|투썸|이디야|메가엠지씨|메가커피|컴포즈|빽다방|폴바셋|블루보틀|할리스|파스쿠찌|공차|베이커리|파리바게뜨|뚜레쥬르|던킨|크리스피|디저트|tea/i],
+ ["food.grocery",/이마트|emart|홈플러스|롯데마트|코스트코|costco|컬리|kurly|더프레시|노브랜드|하나로|식자재|정육|과일|청과|마트|편의점|gs25|씨유|\bcu\b|세븐일레븐|7-eleven|이마트24|미니스톱/i],
+ ["leisure.drink",/주점|포차|호프|이자카야|와인바|\bbar\b|펍|pub|술집|맥주/i],
+ ["food.dineout",/식당|김밥|국밥|치킨|피자|버거|맥도날드|롯데리아|버거킹|서브웨이|분식|돈까스|돈가스|초밥|스시|라멘|쌀국수|고기|갈비|삼겹|횟집|맘스터치|본죽|bhc|교촌|bbq|아웃백|빕스|vips|레스토랑|키친|다이닝|한식|중식|일식|양식|냉면|칼국수|떡볶이|순대|족발|보쌈|샤브|훠궈|마라/i],
+ ["etc.transit",/택시|카카오t|카카오모빌리티|티머니|tmoney|버스|지하철|철도|코레일|korail|ktx|srt|주유|gs칼텍스|sk에너지|s-oil|에쓰오일|현대오일|오일뱅크|주차|하이패스|타다|우버|쏘카|따릉이/i],
+ ["irreg.medical",/병원|의원|약국|치과|한의원|안과|정형외과|내과|이비인후과|산부인과|소아과|검진|메디컬/i],
+ ["self.derma",/피부과|클리닉|에스테틱/i],
+ ["self.nailhair",/네일|헤어|미용실|살롱|salon|왁싱|속눈썹|바버/i],
+ ["self.gym",/피트니스|fitness|헬스|필라테스|요가|크로스핏|클라이밍|수영|\bpt\b|짐\b|gym/i],
+ ["etc.cat",/동물병원|펫|애견|고양이|캣|반려/i],
+ ["shop.cosme",/올리브영|oliveyoung|시코르|아리따움|화장품|세포라|롭스|이니스프리|코스메/i],
+ ["shop.digital",/애플코리아|apple store|애플스토어|삼성전자|하이마트|전자랜드|컴퓨터|디지털/i],
+ ["shop.clothes",/무신사|지그재그|에이블리|29cm|w컨셉|유니클로|uniqlo|자라|zara|h&m|탑텐|스파오|나이키|nike|아디다스|adidas|의류|패션|아울렛/i],
+ ["shop.living",/다이소|쿠팡|coupang|이케아|ikea|오늘의집|11번가|g마켓|지마켓|옥션|네이버페이|스마트스토어|생활|마켓/i],
+];
+function merchKey(m){return String(m||"").toLowerCase().replace(/\s+/g,"").replace(/(주식회사|\(주\)|㈜)/g,"").replace(/[0-9]*호?점$/,"").slice(0,30);}
+function autoCat(merchant,st){
+  st=st||S;const k=merchKey(merchant),ok=id=>id&&findSub(id,st);
+  if(k&&ok(st.merch&&st.merch[k]))return st.merch[k];
+  for(const [id,re] of MERCH_RULES)if(re.test(merchant||"")&&ok(id))return id;
+  return ok("etc.etc")?"etc.etc":st.cats[0].subs[0].id;
+}
+/* 문자로 들어온 기록의 분류를 직접 고치면 그 가맹점은 다음부터 그 분류로 */
+(function(){const _submit=submit;submit=function(k){
+  const f=F[k],before=k==="edit"&&f&&f.id?S.items.find(x=>x.id===f.id):null,old=before?{cat:before.cat,memo:before.memo,src:before.src}:null;
+  _submit(k);
+  if(old&&old.src==="sms"){const now=S.items.find(x=>x.id===f.id);
+    if(now&&now.cat!==old.cat){const key=merchKey(old.memo);if(key){S.merch[key]=now.cat;save(true);toast("‘"+old.memo+"’은 다음부터 "+catLabel(now.cat)+"(으)로 분류할게요");}}}
+};})();
+
+/* ---------- 받은 카드 문자 → 소비 기록 ---------- */
+function smsCard(st,h){
+  /* 확인 목록에서 직접 연결해 둔 카드가 있으면 그 카드 */
+  const linked=st.merch["@card:"+h.brand+"|"+(h.last4||"")];if(linked){const c=st.cards.find(x=>x.id===linked);if(c)return c;}
+  const want=h.ctype==="check"?"check":"credit",re=new RegExp((BRANDS[h.brand]||[0,"^$"])[1]);
+  let cand=st.cards.filter(c=>c.kind===want&&(c.sms?c.sms===h.brand:re.test(c.name)));
+  if(h.last4&&/^\d{4}$/.test(h.last4)){const ex=cand.filter(c=>c.last4===h.last4);cand=ex.length?ex:cand.filter(c=>!c.last4);}
+  return cand[0]||null;
+}
+function holdOf(r){return {id:"sms_"+String(r.dedupe).slice(0,20),brand:r.brand||"etc",ctype:r.ctype||"credit",last4:r.last4||"",kind:r.kind,partial:!!r.partial,
+  amount:+r.amount||0,inst:Math.max(1,+r.inst||1),merchant:String(r.merchant||"").slice(0,40),at:kstAt(r.at),cum:r.cum==null?null:+r.cum};}
+/* 취소 문자에 맞는 원래 결제 찾기: 같은 카드 · 취소 금액 이상 남은 결제 · 180일 안 · 가맹점·금액이 같을수록 우선 */
+function cancelTarget(st,h,card){
+  const from=addD(h.at.slice(0,10),-180),mk=merchKey(h.merchant);
+  const c=st.items.filter(x=>x.status!=="plan"&&x.card===card.id&&(x.pay==="credit"||x.pay==="check")&&x.at<=h.at&&x.at.slice(0,10)>=from&&x.amt-(x.refund||0)>=h.amount);
+  const score=x=>(merchKey(x.memo)===mk&&mk?4:0)+(x.amt===h.amount?2:0)+(x.src==="sms"?1:0);
+  c.sort((a,b)=>score(b)-score(a)||(a.at<b.at?1:-1));
+  const best=c[0];if(!best)return null;
+  if(!(merchKey(best.memo)===mk&&mk)&&best.amt!==h.amount)return null;   /* 가맹점도 금액도 다르면 사람이 고르게 */
+  return best;
+}
+function applySms(st,h,forceCard){
+  const card=forceCard||smsCard(st,h);
+  if(!card)return {hold:Object.assign({},h,{why:"card"})};
+  if(card.kind==="credit"&&h.cum!=null&&(!card.smsCumAt||h.at>=card.smsCumAt)){card.smsCum=h.cum;card.smsCumAt=h.at;}
+  if(h.kind==="cancel"){
+    const key="x_"+h.id;if(st.smsApplied[key])return {done:true};
+    const x=cancelTarget(st,h,card);if(!x)return {hold:Object.assign({},h,{why:"target",card:card.id})};
+    x.refund=Math.min(x.amt,(x.refund||0)+h.amount);x.refundAt=h.at.slice(0,10);x.u=Date.now();st.smsApplied[key]=Date.now();
+    return {done:true,cancel:x};
+  }
+  if(st.items.some(x=>x.id===h.id)||st.del[h.id])return {done:true};
+  const cat=autoCat(h.merchant,st),sb=findSub(cat,st)||{};
+  const it=cleanItem({id:h.id,u:Date.now(),at:h.at,amt:h.amount,cat:cat,pay:card.kind==="check"?"check":"credit",card:card.id,
+    inst:card.kind==="credit"?h.inst:1,free:true,nature:sb.nat||"plan",rep:sb.rep||"once",memo:h.merchant||(BRANDS[h.brand]||["카드"])[0]+" 결제",src:"sms",status:"done"},st);
+  if(!it)return {done:true};
+  st.items.push(it);return {done:true,item:it};
+}
+function applyInbox(st,rows){
+  const out={ids:[],added:[],cancels:[],held:0,changed:false};
+  const hs=rows.map(r=>({r,h:holdOf(r)})).sort((a,b)=>a.h.at<b.h.at?-1:a.h.at>b.h.at?1:(a.h.kind==="cancel")-(b.h.kind==="cancel"));
+  hs.forEach(({r,h})=>{
+    out.ids.push(r.id);
+    if(st.smsHold.some(x=>x.id===h.id))return;
+    const res=applySms(st,h,null);
+    if(res.hold){st.smsHold.push(res.hold);out.held++;out.changed=true;}
+    if(res.item){out.added.push(res.item);out.changed=true;}
+    if(res.cancel){out.cancels.push(res.cancel);out.changed=true;}
+    if(h.cum!=null)out.changed=true;
+  });
+  if(out.changed)st.mt=Date.now();
+  return out;
+}
+
+/* ---------- 동기화: 클라우드 보관함(암호화) + 받은 문자 ---------- */
+async function sbPush(){
+  const body=await seal({at:Date.now(),dev:syDev(),data:S});
+  await sbApi("/rest/v1/sn_vault",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({user_id:SB.uid,blob:body,updated_at:new Date().toISOString()})});
+  SY.at=Date.now();SY.dirty=false;SY.last=Date.now();sySave();
+}
+function persistLocal(){try{localStorage.setItem(KEY2,JSON.stringify(S));}catch(e){}}
+async function sbSync(inter){
+  if(syBusy)return;syBusy=true;syStatus("동기화 중…");
+  try{
+    await sbToken();
+    const rows=await sbApi("/rest/v1/sn_vault?select=blob,updated_at");
+    const remote=rows&&rows.length?await open_(rows[0].blob):null;
+    const merged=remote?mergeState(S,remote.data,!SY.joined):norm(JSON.parse(JSON.stringify(S)));
+    if(remote)unionSms(merged,S,remote.data);
+    const inbox=await sbApi("/rest/v1/sn_inbox?select=*&order=at.asc,received_at.asc")||[];
+    const res=applyInbox(merged,inbox);
+    const changedHere=res.changed||!sameItems(merged,S)||JSON.stringify(merged.smsHold)!==JSON.stringify(S.smsHold);
+    if(changedHere){snapshotNow("연동 전");const tab=S.tab;S=merged;S.tab=tab;persistLocal();try{renderAll();}catch(e){}}
+    const changedThere=!remote||res.changed||!sameItems(merged,remote.data);
+    if(changedThere||SY.dirty)await sbPush();
+    if(res.ids.length)await sbApi("/rest/v1/sn_inbox?id=in.("+res.ids.join(",")+")",{method:"DELETE"});
+    SY.dirty=false;SY.last=Date.now();SY.joined=true;sySave();
+    await sbLogCheck();
+    const got=res.added.length+res.cancels.length;
+    syStatus((got?"카드 문자 "+got+"건 반영":changedHere?"받아서 합쳤어요":"최신 상태")+" · "+hhmm(Date.now()));
+    if(got&&inter!=="quiet")toast("아이폰 카드 문자 "+got+"건을 반영했어요"+(res.held?" · 확인 필요 "+res.held+"건":""));
+  }catch(e){const m=(e&&e.message)||String(e);syStatus("⚠ "+m,false);}
+  syBusy=false;
+}
+/* 두 기기에서 따로 쌓인 문자 관련 값 합치기 */
+function unionSms(out,a,b){
+  [a,b].forEach(s=>{if(!s)return;Object.assign(out.merch,Object.assign({},s.merch||{},out.merch));
+    Object.keys(s.smsApplied||{}).forEach(k=>{out.smsApplied[k]=Math.max(out.smsApplied[k]||0,s.smsApplied[k]);});});
+  const ids={};out.smsHold.forEach(h=>ids[h.id]=1);
+  [a,b].forEach(s=>(s&&s.smsHold||[]).forEach(h=>{if(!ids[h.id]&&!out.smsApplied["h_"+h.id]&&!out.items.some(x=>x.id===h.id)){ids[h.id]=1;out.smsHold.push(h);}}));
+  out.smsHold=out.smsHold.filter(h=>!out.smsApplied["h_"+h.id]);
+}
+async function sbLogCheck(){
+  try{const since=SB.logSeen||new Date(Date.now()-7*864e5).toISOString();
+    SBUI.log=await sbApi("/rest/v1/sn_log?select=at,status,brand,src&order=at.desc&limit=40")||[];
+    SBUI.failNew=SBUI.log.filter(x=>x.status==="unparsed"&&x.at>since).length;}catch(e){}
+}
+/* 기존 드라이브 연동과 같은 자리(배지·자동 동기화)를 그대로 써요 */
+(function(){const _sync=sySync,_on=syOn;
+  sySync=function(inter){return SY.prov==="sb"?sbSync(inter):_sync(inter);};
+  syOn=function(){return SY.prov==="sb"?!!(SY.use&&SY.k&&sbAuthed()):_on();};
+})();
+
+/* ---------- 로그인 · 연결 ---------- */
+const sbVal=id=>((document.getElementById(id)||{}).value||"").trim();
+async function sbConnect(signup){
+  const url=sbVal("sbUrl")||SB.url,key=sbVal("sbKey")||SB.key,email=sbVal("sbEmail"),pw=(document.getElementById("sbPw")||{}).value||"";
+  const lock=(document.getElementById("sbLock")||{}).value||"",lock2=(document.getElementById("sbLock2")||{}).value||"";
+  if(!/^https:\/\/[a-z0-9.-]+$/i.test(String(url).replace(/\/+$/,""))){toast("프로젝트 주소(https://….supabase.co)를 넣어 주세요");return;}
+  if(!/^(sb_publishable_|eyJ)/.test(key)){toast("Publishable key(sb_publishable_…)를 넣어 주세요. secret 키는 넣지 마세요");return;}
+  const reuse=!signup&&!pw&&sbAuthed()&&email===SB.email;   /* 이미 로그인돼 있으면 잠금 비밀번호만 다시 */
+  if(!reuse&&(!email||pw.length<8)){toast("이메일과 8자 이상 비밀번호를 넣어 주세요");return;}
+  SB.url=url.replace(/\/+$/,"");SB.key=key;SB.email=email;sbSave();
+  SBUI.busy=true;SBUI.msg=signup?"가입 중…":"로그인 중…";refreshSheet();
+  try{
+    if(!reuse){
+      const r=await sbRaw(signup?"/auth/v1/signup":"/auth/v1/token?grant_type=password",{method:"POST",auth:false,body:JSON.stringify({email,password:pw})});
+      if(!r.ok)throw await sbErr(r);
+      const j=await r.json();
+      if(!j.access_token){SBUI.msg="가입했어요. 메일함의 인증 링크를 누른 뒤 [로그인]을 눌러 주세요";SBUI.busy=false;refreshSheet();return;}
+      sbSess(j);}
+    await sbJoin(lock,lock2);
+  }catch(e){SBUI.msg="⚠ "+((e&&e.message)||e);}
+  SBUI.busy=false;refreshSheet();
+}
+async function sbJoin(lock,lock2){
+  const rows=await sbApi("/rest/v1/sn_vault?select=blob");
+  let salt=null;
+  if(rows&&rows.length){salt=JSON.parse(rows[0].blob).salt;}
+  if(lock){
+    if(!salt){if(lock.length<6)throw new Error("잠금 비밀번호는 6자 이상으로 정해 주세요");if(lock!==lock2)throw new Error("잠금 비밀번호 확인이 달라요");salt=b64(crypto.getRandomValues(new Uint8Array(16)));}
+    const k=await deriveKey(lock,unb64(salt));SY.k=b64(await crypto.subtle.exportKey("raw",k));SY.salt=salt;
+  }else if(!(SY.k&&SY.salt&&(!salt||salt===SY.salt)))throw new Error("잠금 비밀번호를 넣어 주세요");
+  snapshotNow("클라우드 연결 전");
+  const prev={prov:SY.prov,use:SY.use};
+  SY.prov="sb";SY.use=true;SY.joined=false;syKey=null;sySave();
+  await sbSync(true);
+  if(/비밀번호가 달라요|다른 비밀번호/.test(syStatusTxt)){SY.prov=prev.prov;SY.use=prev.use;SY.k="";sySave();throw new Error("잠금 비밀번호가 달라요. 처음 연결할 때 정한 비밀번호를 넣어 주세요");}
+  SBUI.msg="연결했어요. 이 기기 기록과 클라우드 기록을 합쳤어요";
+}
+async function sbLogout(){
+  if(!confirm("이 기기에서 로그아웃할까요?\n기록은 이 기기에 그대로 남고 클라우드 데이터도 지우지 않아요."))return;
+  try{if(SB.at)await sbRaw("/auth/v1/logout",{method:"POST"});}catch(e){}
+  SB.at="";SB.rt="";SB.uid="";SB.exp=0;sbSave();if(SY.prov==="sb"){SY.use=false;SY.k="";syKey=null;sySave();}
+  SBUI={token:"",log:null,tokens:null,busy:false,msg:"로그아웃했어요"};syStatus("");refreshSheet();
+}
+async function sbNewToken(){
+  try{SBUI.token=await sbRpc("sn_new_token",{p_label:"아이폰 단축어"});SBUI.tokens=null;refreshSheet();}catch(e){toast("⚠ "+e.message);}
+}
+async function sbTokens(){try{SBUI.tokens=await sbApi("/rest/v1/sn_tokens?select=id,label,created_at,last_used,revoked&order=created_at.desc")||[];}catch(e){SBUI.tokens=[];}refreshSheet();}
+async function sbRevoke(id){if(!confirm("이 토큰을 끌까요? 그 토큰을 쓰는 단축어는 더 이상 등록되지 않아요."))return;
+  try{await sbRpc("sn_revoke_token",{p_id:id});SBUI.tokens=null;toast("토큰을 껐어요");sbTokens();}catch(e){toast("⚠ "+e.message);}}
+async function sbPaste(){
+  const t=(document.getElementById("sbSms")||{}).value||"";if(!t.trim()){toast("카드 승인 문자를 붙여넣어 주세요");return;}
+  try{const r=await sbRpc("sn_ingest_me",{p_text:t});toast(String((r&&r.msg)||"").replace(/^소비노트:\s*/,""));
+    const el=document.getElementById("sbSms");if(el)el.value="";if(r&&r.status==="added")await sbSync(true);else refreshSheet();}catch(e){toast("⚠ "+e.message);}
+}
+function copyText(t,label){
+  const done=()=>toast((label||"")+" 복사했어요");
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>fallback());else fallback();
+  function fallback(){const a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");done();}catch(e){}a.remove();}
+}
+/* 확인이 필요한 문자: 카드 연결 / 취소 대상 고르기 / 무시 */
+function holdResolve(id,cardId,targetId){
+  const h=S.smsHold.find(x=>x.id===id);if(!h)return;
+  if(targetId){const x=S.items.find(i=>i.id===targetId);if(!x)return;x.refund=Math.min(x.amt,(x.refund||0)+h.amount);x.refundAt=h.at.slice(0,10);x.u=Date.now();S.smsApplied["x_"+h.id]=Date.now();}
+  else if(cardId){const c=cardOf(cardId);if(!c)return;S.merch["@card:"+h.brand+"|"+(h.last4||"")]=c.id;
+    const res=applySms(S,Object.assign({},h),c);if(res.hold){Object.assign(h,res.hold);save();refreshSheet();toast("원래 결제를 골라 주세요");return;}}
+  S.smsHold=S.smsHold.filter(x=>x.id!==id);S.smsApplied["h_"+id]=Date.now();S.mt=Date.now();save();renderAll();toast(targetId?"취소를 반영했어요":cardId?"카드에 연결했어요":"무시했어요");
+}
+
+/* ---------- 설정 화면 ---------- */
+function sbStatusLine(){return esc(syStatusTxt||(SY.prov==="sb"&&SY.use?"연결됨":"꺼짐"));}
+function holdHtml(){
+  if(!S.smsHold.length)return "";
+  return '<div class="sub3h">확인이 필요한 카드 문자 <span class="lbl3">'+S.smsHold.length+'건</span></div>'+S.smsHold.map(h=>{
+    const nm=(h.merchant||"가맹점 없음")+' '+won(h.amount)+'원'+(h.kind==="cancel"?' 취소':'')+(h.inst>1?' · '+h.inst+'개월':'');
+    let act="";
+    if(h.why==="card"){const cs=S.cards.filter(c=>c.kind===(h.ctype==="check"?"check":"credit"));
+      act='<p class="note3" style="margin:4px 0">'+((BRANDS[h.brand]||["카드"])[0])+(h.last4?' ('+esc(h.last4)+')':'')+' 문자인데 맞는 카드를 못 찾았어요. 연결할 카드를 골라 주세요(다음부터 자동).</p><div class="mini3">'+
+        cs.map(c=>'<button data-act="holdCard" data-id="'+esc(h.id)+'" data-v="'+esc(c.id)+'">'+esc(c.name)+'</button>').join("")+'<button data-act="holdSkip" data-id="'+esc(h.id)+'">무시</button></div>';}
+    else{const c=cardOf(h.card);const cand=c?S.items.filter(x=>x.card===c.id&&x.status!=="plan"&&x.amt-(x.refund||0)>=h.amount&&x.at<=h.at).sort((a,b)=>a.at<b.at?1:-1).slice(0,4):[];
+      act='<p class="note3" style="margin:4px 0">취소된 원래 결제를 못 찾았어요. 맞는 결제를 고르면 그만큼 환불로 반영해요.</p><div class="mini3">'+
+        cand.map(x=>'<button data-act="holdTarget" data-id="'+esc(h.id)+'" data-v="'+esc(x.id)+'">'+md(x.at.slice(0,10))+' '+esc((x.memo||catLabel(x.cat)).slice(0,10))+' '+won(x.amt)+'</button>').join("")+'<button data-act="holdSkip" data-id="'+esc(h.id)+'">무시</button></div>';}
+    return '<div class="kv" style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(nm)+'<small>'+esc(h.at.replace("T"," ").slice(5))+'</small></span></div>'+act+'</div>';}).join("");
+}
+function cloudHtml(){
+  const on=SY.prov==="sb"&&SY.use&&sbAuthed();
+  let h='<p class="note3" style="margin-top:0">아이폰 단축어가 신한·삼성카드 승인 문자를 받으면 바로 서버에 보내고, 이 앱을 열면 소비 기록·카드 잔액·할부·결제 예정월에 자동으로 반영돼요. PC와 아이폰은 같은 계정으로 로그인하면 같은 데이터를 봐요.</p>';
+  if(SBUI.msg)h+='<div class="sub3" style="margin:6px 0">'+esc(SBUI.msg)+'</div>';
+  if(!sbAuthed()||!on){
+    h+='<div class="fgrid">'+
+      '<label>Supabase 프로젝트 주소<input class="inp" id="sbUrl" inputmode="url" autocapitalize="off" placeholder="https://xxxx.supabase.co" value="'+esc(SB.url||"")+'"></label>'+
+      '<label>Publishable key<input class="inp" id="sbKey" autocapitalize="off" placeholder="sb_publishable_…" value="'+esc(SB.key||"")+'"></label>'+
+      '<label>이메일<input class="inp" id="sbEmail" type="email" autocomplete="username" value="'+esc(SB.email||"")+'"></label>'+
+      '<label>로그인 비밀번호 (8자 이상)<input class="inp" id="sbPw" type="password" autocomplete="current-password" placeholder="'+(sbAuthed()?"로그인돼 있어요 · 비워도 돼요":"")+'"></label>'+
+      '<label>잠금 비밀번호 (데이터 암호화용)<input class="inp" id="sbLock" type="password" autocomplete="new-password" placeholder="'+(SY.k?"비우면 지금 쓰는 연동 비밀번호":"6자 이상")+'"></label>'+
+      '<label>잠금 비밀번호 확인 (처음 한 번)<input class="inp" id="sbLock2" type="password" autocomplete="new-password"></label></div>'+
+      '<div class="mini3"><button data-act="sbLogin"'+(SBUI.busy?" disabled":"")+'>로그인하고 연결</button><button data-act="sbSignup"'+(SBUI.busy?" disabled":"")+'>처음이면 가입</button></div>'+
+      '<p class="note3">잠금 비밀번호는 어디에도 저장되지 않고, 이 비밀번호로 잠근 데이터만 서버에 올라가요(서버 관리자도 못 읽어요). 잊으면 클라우드 데이터를 열 수 없어요. 연결 전에 지금 기록을 자동 스냅샷으로 남겨요.</p>';
+    return h+holdHtml();
+  }
+  h+=K("계정",esc(SB.email||""),"",sbStatusLine())+
+    '<div class="mini3"><button data-act="syNow">지금 동기화</button><button data-act="sbLogout">로그아웃</button></div>';
+  /* 단축어 */
+  h+='<div class="sub3h">아이폰 단축어 연결값</div>'+
+    K("주소 (URL)",'<button class="lk2" data-act="sbCopy" data-v="url">복사</button>',"",esc(sbBase()+"/rest/v1/rpc/sn_ingest"))+
+    K("apikey 헤더",'<button class="lk2" data-act="sbCopy" data-v="key">복사</button>',"",esc(String(SB.key).slice(0,18)+"…"));
+  if(SBUI.token)h+='<div class="goal3" style="margin:8px 0"><div class="lbl3">새 단축어 토큰 — 지금 한 번만 보여요</div><div style="word-break:break-all;font-weight:700;margin:6px 0">'+esc(SBUI.token)+'</div><div class="mini3"><button data-act="sbCopy" data-v="token">토큰 복사</button></div><p class="note3" style="margin:4px 0 0">단축어의 p_token 값에 붙여넣어요. 이 화면을 닫으면 다시 볼 수 없어요(서버엔 해시만 남아요).</p></div>';
+  h+='<div class="mini3"><button data-act="sbNewToken">단축어 토큰 만들기</button><button data-act="sbTokens">토큰 목록</button></div>';
+  if(SBUI.tokens)h+=SBUI.tokens.map(t=>K(esc(t.label||"토큰")+(t.revoked?' <span class="lbl3">꺼짐</span>':''),t.revoked?"":'<button class="lk2" data-act="sbRevoke" data-v="'+esc(t.id)+'">끄기</button>',"",
+    "만든 날 "+esc(String(t.created_at).slice(0,10))+(t.last_used?" · 마지막 사용 "+esc(kstAt(t.last_used).replace("T"," ").slice(5)):" · 아직 사용 안 함"))).join("")||'<p class="note3">토큰이 없어요.</p>';
+  /* 실패 확인 · 재전송 */
+  const L=SBUI.log||[],cnt=s=>L.filter(x=>x.status===s).length;
+  h+='<div class="sub3h">최근 등록 기록</div>'+
+    (L.length?K("등록 "+cnt("added")+" · 중복 "+cnt("duplicate")+" · 인식 실패 "+cnt("unparsed"),"",cnt("unparsed")?"neg":"","최근 40건 · 문자 내용은 저장하지 않아요")+
+      L.slice(0,6).map(x=>K(esc(kstAt(x.at).replace("T"," ").slice(5)),({added:"등록",duplicate:"중복",unparsed:'<span class="neg">인식 실패</span>',rate_limited:"제한"})[x.status]||esc(x.status),"",esc((BRANDS[x.brand]||["기타"])[0])+(x.src==="app"?" · 앱에서 붙여넣기":" · 단축어"))).join(""):'<p class="note3">아직 받은 문자가 없어요.</p>')+
+    '<details class="adv3"><summary>문자 붙여넣기로 직접 등록 (재전송)</summary><textarea class="inp" id="sbSms" rows="4" style="width:100%;margin-top:8px" placeholder="카드 승인 문자 전체를 붙여넣어요"></textarea>'+
+    '<div class="mini3"><button data-act="sbPaste">등록</button></div><p class="note3">단축어가 실패했거나(인터넷 끊김 등) 인식 실패가 뜬 문자를 다시 보낼 때 써요. 이미 등록된 문자는 중복으로 걸러져요.</p></details>';
+  return h+holdHtml();
+}
+/* 설정에 섹션 추가 */
+
+
+/* 카드 정보: 문자 카드사 · 끝 4자리 */
+(function(){const _cf=cardForm;cardForm=function(c){
+  const extra='<div class="fgrid" style="margin-top:8px"><label>문자 카드사<select class="inp" data-s="card:'+c.id+':sms"><option value="">카드 이름으로 찾기</option>'+
+    Object.keys(BRANDS).map(k=>'<option value="'+k+'"'+(c.sms===k?" selected":"")+'>'+BRANDS[k][0]+'</option>').join("")+'</select></label>'+
+    '<label>카드 끝 4자리 (같은 카드사 카드가 여러 장일 때)<input class="inp m" inputmode="numeric" maxlength="4" value="'+esc(c.last4||"")+'" data-s="card:'+c.id+':last4"></label></div>';
+  return _cf(c).replace('<div class="mini3"><button class="danger" data-act="delCard"',extra+'<div class="mini3"><button class="danger" data-act="delCard"');};})();
+(function(){const _sf=setField;setField=function(el){
+  const k=el&&el.dataset&&el.dataset.s;const m=/^card:([^:]+):(sms|last4)$/.exec(k||"");
+  if(m){const c=cardOf(m[1]);if(!c)return;if(m[2]==="sms")c.sms=BRANDS[el.value]?el.value:"";else c.last4=/^\d{4}$/.test(el.value)?el.value:"";S.mt=Date.now();save();return;}
+  return _sf(el);};})();
+
+/* ---------- 카드 상세: 문자 누적액 · 명세서 대조 ---------- */
+function smsReconHtml(c){
+  if(c.kind!=="credit")return "";
+  let h="";
+  if(c.smsCum!=null){const d=cardDebt(c),diff=d-c.smsCum;
+    h+='<div class="fl3">카드사 문자와 대조</div>'+K("문자 누적 이용액",won(c.smsCum)+"원","",esc(c.smsCumAt.replace("T"," ").slice(5))+" 문자 기준")+
+      K("앱 계산 미결제 잔액",won(d)+"원",diff?"neg":"",diff?"차이 "+(diff>0?"+":"−")+won(Math.abs(diff))+"원 · 그 뒤 결제·납부·빠진 문자가 있는지 확인":"일치해요")+
+      (diff?'<div class="mini3"><button data-act="cumAlign" data-id="'+c.id+'">문자 누적액으로 잔액 맞추기</button></div>':'');}
+  const t=today(),ym0=ymOf(t),bs=S.bills.filter(b=>b.card===c.id&&b.amt!=null&&b.ym>=ymAdd(ym0,-6)).sort((a,b)=>a.ym<b.ym?1:-1);
+  if(bs.length){
+    h+='<details class="adv3"><summary>명세서 대조 (확정 청구 vs 앱 기록)'+ic("chevD",16)+'</summary>';
+    bs.forEach(b=>{const date=payDateOf(c,b.ym),parts=[];
+      S.items.filter(x=>x.card===c.id&&x.pay==="credit"&&x.status!=="plan").forEach(x=>billParts(x).forEach(p=>{if(p.date===date)parts.push(p);}));
+      const base=parts.filter(p=>isBaseItem(p.x,c)).length,sumP=parts.reduce((s,p)=>s+p.amt,0),diff=b.amt-sumP;
+      h+=K(ymKo(b.ym)+' 명세서',won(b.amt)+"원","",'앱 기록 '+won(sumP)+'원 · '+(diff?'차이 '+(diff>0?'+':'−')+won(Math.abs(diff))+'원':'일치')+(base?' · 기준 잔액에 포함된 결제 '+base+'건':''))+
+        parts.sort((a,b)=>a.x.at<b.x.at?-1:1).slice(0,30).map(p=>'<div class="cap3" style="padding:2px 0"><span>'+md(p.x.at.slice(0,10))+' '+esc((p.x.memo||catLabel(p.x.cat)).slice(0,14))+(p.of>1?' '+p.no+'/'+p.of:'')+(p.x.src==="sms"?' · 문자':'')+'</span><span>'+won(p.amt)+'원</span></div>').join("");});
+    h+='<p class="note3">명세서 금액과 다르면 빠진 결제·취소, 할부 회차, 결제월(이용기간)을 확인해 주세요.</p></details>';}
+  return h;
+}
+(function(){const _cs=cardSheetHtml;cardSheetHtml=function(c){const h=_cs(c);const i=h.indexOf('<div class="fl3">월별 상환 계획</div>');const r=smsReconHtml(c);return i>=0?h.slice(0,i)+r+h.slice(i):h+r;};})();
+
+/* 홈: 확인할 문자·인식 실패가 있으면 한 줄로 */
+(function(){const _hh=homeHtml;homeHtml=function(){let h=_hh();const n=S.smsHold.length,f=SBUI.failNew||0;
+  if(n||f)h='<div class="blk"><div class="kv tap" data-act="openSet" data-v="iphone" style="padding:0"><span>카드 문자 확인 필요<small>'+(n?'카드·취소 연결 '+n+'건':'')+(n&&f?' · ':'')+(f?'인식 실패 '+f+'건':'')+'</small></span><b>'+ic("chevR",16)+'</b></div></div>'+h;return h;};})();
+
+Object.assign(ACT,{
+  sbLogin(){sbConnect(false);},sbSignup(){sbConnect(true);},sbLogout(){sbLogout();},sbNewToken(){sbNewToken();},sbTokens(){sbTokens();},
+  sbRevoke(el){sbRevoke(el.dataset.v);},sbPaste(){sbPaste();},
+  sbCopy(el){const v=el.dataset.v;if(v==="url")copyText(sbBase()+"/rest/v1/rpc/sn_ingest","주소를");else if(v==="key")copyText(SB.key,"apikey를");else if(v==="token")copyText(SBUI.token,"토큰을");},
+  holdCard(el){holdResolve(el.dataset.id,el.dataset.v,null);},holdTarget(el){holdResolve(el.dataset.id,null,el.dataset.v);},holdSkip(el){holdResolve(el.dataset.id,null,null);},
+  cumAlign(el){const c=cardOf(el.dataset.id);if(!c||c.smsCum==null)return;
+    if(!confirm(c.name+" 미결제 잔액을 문자 누적액 "+won(c.smsCum)+"원("+c.smsCumAt.replace("T"," ").slice(5)+" 기준)으로 맞출까요?\n그 시각까지의 결제는 잔액에 포함된 것으로 봐요."))return;
+    c.bal=c.smsCum;c.balAt=c.smsCumAt;c.balMs=Date.now();S.mt=Date.now();save();renderAll();toast("문자 누적액으로 맞췄어요");}
+});
+</script>
+<script>
+"use strict";
 /* ====================== 시작 ====================== */
 S=load();
 const autoN=genRules()+genFixed();
@@ -3236,7 +3586,8 @@ setTab(S.tab||"home");renderAll();
 if(autoN)toast("반복 지출 "+autoN+"건을 자동 등록했어요");
 syStatus(syOn()?"연결 확인 중…":"");
 /* 휴대폰에서 팝업이 막히지 않도록 구글 로그인 스크립트를 미리 불러둬요 */
-if(syCid())loadGsi().then(()=>{if(syOn())sySync(false);}).catch(()=>{});
+if(SY.prov==="sb"){if(syOn())sySync(false);setInterval(()=>{if(syOn()&&!document.hidden)sySync("quiet");},90000);}
+else if(syCid())loadGsi().then(()=>{if(syOn())sySync(false);}).catch(()=>{});
 let lastDay=today();
 setInterval(()=>{if(today()!==lastDay){lastDay=today();const n=genRules()+genFixed();renderAll();if(n)toast("반복 지출 "+n+"건을 자동 등록했어요");}},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const keep=S.tab;if(SHEET&&(SHEET.kind==="add"||SHEET.kind==="edit"))return;S=load();S.tab=keep;const n=genRules()+genFixed();renderAll();if(n)toast("반복 지출 "+n+"건을 자동 등록했어요");if(syOn())sySync(false);}});
