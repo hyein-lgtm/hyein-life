@@ -3241,7 +3241,7 @@ Object.assign(ACT,{
    ===================================================================== */
 const SB_KEY="hyein_spend_cloud";
 let SB=(()=>{try{return JSON.parse(localStorage.getItem(SB_KEY))||{};}catch(e){return {};}})();
-let SBUI={token:"",log:null,tokens:null,busy:false,msg:""};
+let SBUI={token:"",log:null,tokens:null,busy:false,msg:"",tmp:{}};
 function sbSave(){try{localStorage.setItem(SB_KEY,JSON.stringify(SB));}catch(e){}}
 function sbConf(){return !!(SB.url&&SB.key);}
 function sbAuthed(){return !!(sbConf()&&SB.rt&&SB.uid);}
@@ -3438,6 +3438,7 @@ async function sbConnect(signup){
       const j=await r.json();
       if(!j.access_token){SBUI.msg="가입했어요. 메일함의 인증 링크를 누른 뒤 [로그인]을 눌러 주세요";SBUI.busy=false;refreshSheet();return;}
       sbSess(j);}
+    SBUI.tmp={};
     await sbJoin(lock,lock2);
   }catch(e){SBUI.msg="⚠ "+((e&&e.message)||e);}
   SBUI.busy=false;refreshSheet();
@@ -3461,7 +3462,7 @@ async function sbLogout(){
   if(!confirm("이 기기에서 로그아웃할까요?\n기록은 이 기기에 그대로 남고 클라우드 데이터도 지우지 않아요."))return;
   try{if(SB.at)await sbRaw("/auth/v1/logout",{method:"POST"});}catch(e){}
   SB.at="";SB.rt="";SB.uid="";SB.exp=0;sbSave();if(SY.prov==="sb"){SY.use=false;SY.k="";syKey=null;sySave();}
-  SBUI={token:"",log:null,tokens:null,busy:false,msg:"로그아웃했어요"};syStatus("");refreshSheet();
+  SBUI={token:"",log:null,tokens:null,busy:false,msg:"로그아웃했어요",tmp:{}};syStatus("");refreshSheet();
 }
 async function sbNewToken(){
   try{SBUI.token=await sbRpc("sn_new_token",{p_label:"아이폰 단축어"});SBUI.tokens=null;refreshSheet();}catch(e){toast("⚠ "+e.message);}
@@ -3488,6 +3489,19 @@ function holdResolve(id,cardId,targetId){
   S.smsHold=S.smsHold.filter(x=>x.id!==id);S.smsApplied["h_"+id]=Date.now();S.mt=Date.now();save();renderAll();toast(targetId?"취소를 반영했어요":cardId?"카드에 연결했어요":"무시했어요");
 }
 
+/* ---------- 입력값 지키기 · 연결 링크 ---------- */
+/* 다른 앱에 다녀오면 화면이 다시 그려져도 주소·키·이메일은 바로 저장해 두고, 비밀번호는 이 화면 동안만 기억해요 */
+document.addEventListener("input",e=>{const el=e.target;if(!el||!el.id)return;
+  if(el.id==="sbUrl"||el.id==="sbKey"||el.id==="sbEmail"){if(sbAuthed()&&SY.prov==="sb")return;
+    const v=el.value.trim();if(el.id==="sbUrl")SB.url=v;else if(el.id==="sbKey"){if(!/^sb_secret_/.test(v))SB.key=v;}else SB.email=v;sbSave();}
+  else if(el.id==="sbPw"||el.id==="sbLock"||el.id==="sbLock2")SBUI.tmp[el.id]=el.value;},true);
+function sbLinkUrl(){const d=btoa(unescape(encodeURIComponent(JSON.stringify({u:SB.url,k:SB.key,e:SB.email})))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  return location.origin+location.pathname+"#sb="+d;}
+(function(){const m=/^#sb=([A-Za-z0-9_-]+)$/.exec(location.hash||"");if(!m)return;
+  try{const j=JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g,"+").replace(/_/g,"/")))));
+    if(j&&/^https:\/\/[a-z0-9-]+\.supabase\.(co|in)$/i.test(j.u)&&/^(sb_publishable_|eyJ)/.test(j.k||"")&&!(SY.prov==="sb"&&sbAuthed())){SB.url=j.u;SB.key=j.k;if(j.e)SB.email=String(j.e).slice(0,80);sbSave();SBUI.msg="연결 링크로 주소·키·이메일을 채웠어요. 비밀번호만 넣고 [로그인하고 연결]을 눌러 주세요";SBUI.fromLink=true;}}catch(e){}
+  try{history.replaceState(null,"",location.pathname+location.search);}catch(e){}})();
+
 /* ---------- 설정 화면 ---------- */
 function sbStatusLine(){return esc(syStatusTxt||(SY.prov==="sb"&&SY.use?"연결됨":"꺼짐"));}
 function holdHtml(){
@@ -3512,15 +3526,16 @@ function cloudHtml(){
       '<label>Supabase 프로젝트 주소<input class="inp" id="sbUrl" inputmode="url" autocapitalize="off" placeholder="https://xxxx.supabase.co" value="'+esc(SB.url||"")+'"></label>'+
       '<label>Publishable key<input class="inp" id="sbKey" autocapitalize="off" placeholder="sb_publishable_…" value="'+esc(SB.key||"")+'"></label>'+
       '<label>이메일<input class="inp" id="sbEmail" type="email" autocomplete="username" value="'+esc(SB.email||"")+'"></label>'+
-      '<label>로그인 비밀번호 (8자 이상)<input class="inp" id="sbPw" type="password" autocomplete="current-password" placeholder="'+(sbAuthed()?"로그인돼 있어요 · 비워도 돼요":"")+'"></label>'+
-      '<label>잠금 비밀번호 (데이터 암호화용)<input class="inp" id="sbLock" type="password" autocomplete="new-password" placeholder="'+(SY.k?"비우면 지금 쓰는 연동 비밀번호":"6자 이상")+'"></label>'+
-      '<label>잠금 비밀번호 확인 (처음 한 번)<input class="inp" id="sbLock2" type="password" autocomplete="new-password"></label></div>'+
+      '<label>로그인 비밀번호 (8자 이상)<input class="inp" id="sbPw" type="password" autocomplete="current-password" value="'+esc(SBUI.tmp.sbPw||"")+'" placeholder="'+(sbAuthed()?"로그인돼 있어요 · 비워도 돼요":"")+'"></label>'+
+      '<label>잠금 비밀번호 (데이터 암호화용)<input class="inp" id="sbLock" type="password" autocomplete="new-password" value="'+esc(SBUI.tmp.sbLock||"")+'" placeholder="'+(SY.k?"비우면 지금 쓰는 연동 비밀번호":"6자 이상")+'"></label>'+
+      '<label>잠금 비밀번호 확인 (처음 한 번)<input class="inp" id="sbLock2" type="password" autocomplete="new-password" value="'+esc(SBUI.tmp.sbLock2||"")+'"></label></div>'+
       '<div class="mini3"><button data-act="sbLogin"'+(SBUI.busy?" disabled":"")+'>로그인하고 연결</button><button data-act="sbSignup"'+(SBUI.busy?" disabled":"")+'>처음이면 가입</button></div>'+
       '<p class="note3">잠금 비밀번호는 어디에도 저장되지 않고, 이 비밀번호로 잠근 데이터만 서버에 올라가요(서버 관리자도 못 읽어요). 잊으면 클라우드 데이터를 열 수 없어요. 연결 전에 지금 기록을 자동 스냅샷으로 남겨요.</p>';
     return h+holdHtml();
   }
   h+=K("계정",esc(SB.email||""),"",sbStatusLine())+
-    '<div class="mini3"><button data-act="syNow">지금 동기화</button><button data-act="sbLogout">로그아웃</button></div>';
+    '<div class="mini3"><button data-act="syNow">지금 동기화</button><button data-act="sbLink">다른 기기 연결 링크 복사</button><button data-act="sbLogout">로그아웃</button></div>'+
+    '<p class="note3" style="margin-top:4px">링크를 카톡 ‘나와의 채팅’ 등으로 아이폰에 보내 열면 프로젝트 주소·키·이메일이 채워져요. 비밀번호는 링크에 들어가지 않아요.</p>';
   /* 단축어 */
   h+='<div class="sub3h">아이폰 단축어 연결값</div>'+
     K("주소 (URL)",'<button class="lk2" data-act="sbCopy" data-v="url">복사</button>',"",esc(sbBase()+"/rest/v1/rpc/sn_ingest"))+
@@ -3580,6 +3595,7 @@ function smsReconHtml(c){
 Object.assign(ACT,{
   sbLogin(){sbConnect(false);},sbSignup(){sbConnect(true);},sbLogout(){sbLogout();},sbNewToken(){sbNewToken();},sbTokens(){sbTokens();},
   sbRevoke(el){sbRevoke(el.dataset.v);},sbPaste(){sbPaste();},
+  sbLink(){copyText(sbLinkUrl(),"연결 링크를");},
   sbCopy(el){const v=el.dataset.v;if(v==="url")copyText(sbBase()+"/rest/v1/rpc/sn_ingest","주소를");else if(v==="key")copyText(SB.key,"apikey를");else if(v==="token")copyText(SBUI.token,"토큰을");},
   holdCard(el){holdResolve(el.dataset.id,el.dataset.v,null);},holdTarget(el){holdResolve(el.dataset.id,null,el.dataset.v);},holdSkip(el){holdResolve(el.dataset.id,null,null);},
   cumAlign(el){const c=cardOf(el.dataset.id);if(!c||c.smsCum==null)return;
@@ -3597,6 +3613,7 @@ setTab(S.tab||"home");renderAll();
 if(autoN)toast("반복 지출 "+autoN+"건을 자동 등록했어요");
 syStatus(syOn()?"연결 확인 중…":"");
 /* 휴대폰에서 팝업이 막히지 않도록 구글 로그인 스크립트를 미리 불러둬요 */
+if(typeof SBUI!=="undefined"&&SBUI.fromLink)setTimeout(()=>openSettings("iphone"),300);
 if(SY.prov==="sb"){if(syOn())sySync(false);setInterval(()=>{if(syOn()&&!document.hidden)sySync("quiet");},90000);}
 else if(syCid())loadGsi().then(()=>{if(syOn())sySync(false);}).catch(()=>{});
 let lastDay=today();
