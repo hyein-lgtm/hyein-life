@@ -3412,10 +3412,14 @@ async function sbLogCheck(){
 /* ---------- 로그인 · 연결 ---------- */
 const sbVal=id=>((document.getElementById(id)||{}).value||"").trim();
 async function sbConnect(signup){
-  const url=sbVal("sbUrl")||SB.url,key=sbVal("sbKey")||SB.key,email=sbVal("sbEmail"),pw=(document.getElementById("sbPw")||{}).value||"";
+  let url=sbVal("sbUrl")||SB.url;const key=sbVal("sbKey")||SB.key,email=sbVal("sbEmail"),pw=(document.getElementById("sbPw")||{}).value||"";
   const lock=(document.getElementById("sbLock")||{}).value||"",lock2=(document.getElementById("sbLock2")||{}).value||"";
-  if(!/^https:\/\/[a-z0-9.-]+$/i.test(String(url).replace(/\/+$/,""))){toast("프로젝트 주소(https://….supabase.co)를 넣어 주세요");return;}
-  if(!/^(sb_publishable_|eyJ)/.test(key)){toast("Publishable key(sb_publishable_…)를 넣어 주세요. secret 키는 넣지 마세요");return;}
+  /* '…supabase.co/rest/v1/'처럼 뒤에 경로가 붙어 있어도 주소 부분만 써요 */
+  const um=/^(?:https?:\/\/)?([a-z0-9-]+\.supabase\.(?:co|in))(?:[\/?#].*)?$/i.exec(String(url).trim())||/^(?:https?:\/\/)?([a-z0-9-]{15,40})$/i.exec(String(url).trim());
+  if(!um){toast("프로젝트 주소(https://….supabase.co)를 넣어 주세요");return;}
+  url="https://"+(um[1].includes(".")?um[1]:um[1]+".supabase.co").toLowerCase();
+  if(/^sb_secret_/.test(key)){toast("secret 키는 넣으면 안 돼요. Publishable key(sb_publishable_…)를 넣어 주세요");return;}
+  if(!/^(sb_publishable_|eyJ)/.test(key)){toast("Publishable key(sb_publishable_…)를 넣어 주세요");return;}
   const reuse=!signup&&!pw&&sbAuthed()&&email===SB.email;   /* 이미 로그인돼 있으면 잠금 비밀번호만 다시 */
   if(!reuse&&(!email||pw.length<8)){toast("이메일과 8자 이상 비밀번호를 넣어 주세요");return;}
   SB.url=url.replace(/\/+$/,"");SB.key=key;SB.email=email;sbSave();
