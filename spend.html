@@ -3251,7 +3251,14 @@ async function sbRaw(path,o){o=o||{};const h=Object.assign({apikey:SB.key},o.hea
   return fetch(sbBase()+path,{method:o.method||"GET",headers:h,body:o.body});}
 function sbSess(j){SB.at=j.access_token||"";SB.rt=j.refresh_token||SB.rt;SB.exp=Date.now()+((+j.expires_in||3600)*1000);
   if(j.user){SB.uid=j.user.id;SB.email=j.user.email||SB.email;}sbSave();}
-async function sbErr(r){let m="";try{const j=await r.json();m=j.msg||j.message||j.error_description||j.error||"";}catch(e){}return new Error((m||"서버 응답 오류")+" ("+r.status+")");}
+const SB_ERR=[[/invalid login credentials/i,"이메일이나 로그인 비밀번호가 맞지 않아요. 아직 가입 전이면 [처음이면 가입]을 눌러 주세요"],
+  [/email not confirmed/i,"메일함에서 Supabase 인증 메일의 링크를 누른 뒤 다시 로그인해 주세요"],
+  [/already registered|already been registered|user already exists/i,"이미 가입된 이메일이에요. [로그인하고 연결]을 눌러 주세요"],
+  [/password should be|weak password/i,"로그인 비밀번호가 너무 짧거나 쉬워요. 8자 이상으로 정해 주세요"],
+  [/rate limit|too many/i,"요청이 많아 잠깐 막혔어요. 1~2분 뒤 다시 해 주세요"],
+  [/invalid api key|no api key/i,"Publishable key가 맞지 않아요. Supabase › API Keys에서 다시 복사해 주세요"]];
+async function sbErr(r){let m="";try{const j=await r.json();m=j.msg||j.message||j.error_description||j.error||"";}catch(e){}
+  const k=SB_ERR.find(x=>x[0].test(m));return new Error(k?k[1]:(m||"서버 응답 오류")+" ("+r.status+")");}
 async function sbToken(){
   if(!sbAuthed())throw new Error("로그인이 필요해요");
   if(SB.at&&SB.exp>Date.now()+60000)return;
